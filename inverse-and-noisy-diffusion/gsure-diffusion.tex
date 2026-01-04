@@ -1,0 +1,171 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{amsthm}
+
+\doublespacing
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+\providecommand*{\lemmaautorefname}{Lemma}
+\providecommand*{\remarkautorefname}{Remark}
+
+\title{GSURE Based Diffusion}
+\author{...}
+\date{30 September 2025}
+
+\begin{document}
+\maketitle
+Let's define the problem statement first. We want to train a diffusion model that can sample from data distribution $s(x_{0})$ where $x_{0} \in \mathbb{R}^{n}$. To do this, traditionally we are given $N$ samples that is $x_{0}^{(1)},x_{0}^{(2)},\dots,x_{0}^{(N)}$ sampled from $s$. To accomplish this task, diffusion models assume that data comes from parametric distribution $p_{\theta}(x)$ and find $\theta$ that maximizes the likelihood that is
+\begin{align*}
+    \arg\max_{\theta} \sum_{i=1}^{N} \log p_{\theta}(x_{0}^{(i)})
+\end{align*}
+I will not go to the details, but if we write ELBO and do variance reduction, we get loss function that we can work with (To see this more, please refer to ddpm notes). The problem here is that we don't have $x_{0}^{(1)},\dots,x_{0}^{(N)}$ samples but their noisy versions that is $y_{0}^{(i)} = H_{i}x^{(i)}_{0} + z$ where $H_{i} \in \mathbb{R}^{m \times n}$ is degradation operator for $i$'th sample and $z \in \mathbb{R}^{m}$ is gaussian noise that is $z \sim \mathcal{N}(0, \sigma_{0}^{2}I)$. We assume that across each sample $z$ and $H$ are drawn independently from their respective distributions. \\
+Our goal remains same that is given the noisy versions $y^{(1)}_{0},\dots,y^{(N)}_{0}$, can we train a diffusion model that can sample from $s$ ? From now on, to make life easier let's assume that we have only one sample that is $x_{0}$, it's corresponding noisy measurement $y_{0}$, degradation operator $H$. \\
+Before going ahead, let's do a transformation that is consider
+\begin{align*}
+    y_{0} = Hx_{0} + z
+\end{align*}
+If SVD of $H$ is given by $H = U\Sigma V^{T}$, then we can write the equation as
+\begin{align*}
+    \Sigma^{\dagger}U^{T}y_{0} = \Sigma^{\dagger}\Sigma V^{T}x_{0} + \Sigma^{\dagger}U^{T}z
+\end{align*}
+If we define $\bar{y}_{0} = \Sigma^{\dagger}U^{T}y, \bar{x}_{0} = V^{T}x_{0}, \bar{z} = \Sigma^{\dagger}U^{T}z$ then
+\begin{align*}
+    \underbrace{\bar{y}_{0}}_{\in \mathbb{R}^{n}} = \overbrace{\Sigma^{\dagger}\Sigma}^{\mathbb{R}^{n \times  n}}\underbrace{\bar{x}}_{\mathbb{R}^{n}} + \underbrace{\bar{z}}_{\mathbb{R}^{n}}
+\end{align*}
+As
+\begin{align*}
+    z \sim \mathcal{N}(0, \sigma_{0}^{2}I) \implies
+    \bar{z} = \Sigma^{\dagger}U^{T}z \sim \mathcal{N}\left(0, \sigma_{0}^{2}\Sigma^{\dagger}\Sigma^{\dagger^{T}}\right)
+\end{align*}
+So our equation becomes
+\begin{align*}
+    \bar{y}_{0} = P\bar{x}_{0} + \sigma_{0}\left(\Sigma^{\dagger}\Sigma^{\dagger^{T}}\right)^{\frac{1}{2}}z
+\end{align*}
+where $z \sim \mathcal{N}(0, I)$. Observe that $P = \Sigma^{\dagger}\Sigma$ is a diagonal matrix with entries $1$ and $0$. So it's sub sampling matrix and also it has two nice properties that are $P^{2} = P, P^{T} = P$ implying that it is orthogonal projector. So we reformulate our problem statement that is we want to train diffusion model that can sample $\bar{x}_{0}$ given it's noisy measurement $\bar{y}_{0}$. We can always go to back to $x$ by the invertible transform $x = V\bar{x}$. \\
+In the traditional diffusion, we add noise to the noiseless data $\bar{x}_{0}$ to get $\bar{x}_{t}$, and $\bar{x}_{t}$ follows the conditional distribution
+\begin{align*}
+    q^{*}(\bar{x}_{t}|\bar{x}_{0}) = \mathcal{N}(\bar{x}_{t}; \sqrt{\bar{\alpha}_{t}}\bar{x}_{0}, (1 - \bar{\alpha}_{t})I)
+\end{align*}
+But here we don't have $\bar{x}_{0}$ but have $\bar{y}_{0}$. The next question should be what noise should we add in $\bar{y}_{0}$ to get $\bar{x}_{t}$ such that the conditional is same or close as above ?. Let's define the equation as
+\begin{align*}
+    \bar{x}_{t} &= a\bar{y}_{0} + B\zeta \\
+    &= a\left(P\bar{x}_{0} + \sigma_{0}\left(\Sigma^{\dagger}\Sigma^{\dagger^{T}}\right)^{\frac{1}{2}}z\right) + B\zeta \\
+    &= AP\bar{x}_{0} + a\sigma_{0}\left(\Sigma^{\dagger}\Sigma^{\dagger^{T}}\right)^{\frac{1}{2}}z + B\zeta
+\end{align*}
+where $\zeta \sim \mathcal{N}(0, I)$. As $z$ and $\eta$ are independent, the mean and covariance would satisfy 
+\begin{align*}
+    APx_{0} = \sqrt{\bar{\alpha}}_{t}x_{0} \\
+    \sigma_{0}^{2}A\Sigma^{\dagger}\Sigma^{\dagger^{T}}A^{T} + BB^{T} = (1 - \bar{\alpha}_{t})I
+\end{align*}
+The first equation will never be true if $P$ has at least one zero in diagonal. So authors chose $A = \sqrt{\bar{\alpha}_{t}}I$, then in that case
+\begin{align*}
+    BB^{T} = (1-\bar{\alpha}_{t})I - \bar{\alpha}_{t}\sigma_{0}^{2}\Sigma^{\dagger}\Sigma^{\dagger^{T}}
+\end{align*}
+and the simplest choice is to choose $B = \left((1-\bar{\alpha}_{t})I - \bar{\alpha}_{t}\sigma_{0}^{2}\Sigma^{\dagger}\Sigma^{\dagger^{T}}\right)^{\frac{1}{2}}$ implying our perturbation equation will be
+\begin{align*}
+    \bar{x}_{t} = \sqrt{\bar{\alpha}_{t}}\bar{y}_{0} + \left((1-\bar{\alpha}_{t})I - \bar{\alpha}_{t}\sigma_{0}^{2}\Sigma^{\dagger}\Sigma^{\dagger^{T}}\right)^{\frac{1}{2}}\zeta
+\end{align*}
+where $\zeta \sim \mathcal{N}(0, I)$. In this case, the conditional distribution will be
+\begin{align*}
+    q(\bar{x}_{t}|\bar{x}_0) = \mathcal{N}\left(\bar{x}_{t}; \sqrt{\bar{\alpha_{t}}}Px_{0}, (1-\bar{\alpha}_{t})I\right)
+\end{align*}
+which differs with our ideal conditional $q^{*}$ in only mean. \\
+Inspired from the loss function of DDPM, authors proposed the following loss function
+\begin{align*}
+    L = \sum_{t=1}^{T}\gamma_{t}E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0}), P}\left[\norm{WP(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})}^{2}\right]
+\end{align*}
+where $W = E[P]^{-\frac{1}{2}}$ is weighting matrix. The following lemma gives the reason why the loss function is chosen this way
+\begin{lemma}
+    (Proposition 3.1) For $\bar{x}_{0} \sim s(x)$ and if $P$ and $f_{\theta}(\bar{x}_{t},t) - \bar{x}_{0}$ are statistically independent, then we have
+    \begin{align*}
+        L = \sum_{t=1}^{T}\gamma_{t}E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0}), P}\left[\norm{WP(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})}^{2}\right] = \sum_{t=1}^{T}\gamma_{t}E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0})}\left[\norm{f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0}}^{2}\right]
+    \end{align*}
+\end{lemma}
+\begin{proof}
+    Consider a single term (that is fix $t$), then we have
+    \begin{align*}
+        L_{t} &= E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0}), P}\left[\norm{WP(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})}^{2}\right] \\
+        &= E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0}), P}[\tr\left(WP(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})^{T}P^{T}W^{T}\right)] \\
+        &= E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0}), P}[\tr\left(P^{T}W^{T}WP(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})^{T}\right)]
+    \end{align*}
+    As $W$ and $P$ are diagonal we have $P^{T}W^{T}WP = PW^{2}P$. $PW^{2}$ is diagonal and diagonal matrices commute with each other, so we have $P(W^{2}P) = (W^{2}P)P = W^{2}P^{2} = W^{2}P$ where last equality comes from the fact that $P$ is projector. Putting it back we have
+    \begin{align*}
+        L_{t} &= E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0}), P}\left[\tr\left(W^{2}P(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})^{T}\right)\right] \\
+        &= \tr\left(E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0}), P}\left[W^{2}P(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})^{T}\right]\right) \\
+        &= \tr\left(W^{2}E[P]E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0})}\left[(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})^{T}\right]\right) \\
+        &= E_{\bar{x}_{0} \sim \bar{s}, \bar{x}_{t} \sim q(\bar{x}_{t}|\bar{x}_{0})}\left[\norm{f_{\theta}(\bar{x}_{t}, t)  - \bar{x}_{0}}^{2}\right]
+    \end{align*}
+    This completes the proof. The weighting term is added to reduce the effect of projection.
+\end{proof}
+\noindent Similar to DDPM, one can start minimizing the loss function, but the problem is that we don't have $\bar{x}_{0}$. Here we will apply the GSURE principle to remove $\bar{x}_{0}$. Getting back to a single term in our loss function
+\begin{align*}
+    L_{t} = E\left[\norm{WP\left(f_{\theta}(\bar{x}_{t}, t) -  \bar{x}_{0}\right)}^{2}\right]
+\end{align*}
+and we know that $\bar{x}_{t} = \sqrt{\bar{\alpha}_{t}}P\bar{x}_{0} + \bar{z}_{t}$ where $\bar{z}_{t} \sim \mathcal{N}(0, (1 - \bar{\alpha}_{t})I)$. Applying this GSURE framework we have $H = \sqrt{\bar{\alpha}_{t}}P, C = (1 - \bar{\alpha}_{t})I$. In case of GSURE, we look for projection matrix to $\mathcal{R}(H^{T})$ which our case will be $P$ itself. Our expectation $L_{t}$ has weighted matrix as well, so we have to use the formulae of ENSURE. In ENSURE, unlike GSURE, we take weighted MSE. The next block, gives the formulae of ENSURE (for more details one can read the paper).
+\begin{quote}
+ENSURE consider samples with different degradation operators similar to GSURE based diffusion. Instead of consider the projected MSE, it considers weighted MSE. The unbiased estimate of weighted MSE is given below. Observe carefully, the expectation is over $H$ and $y$.
+\begin{align*}
+    E_{y, H}\left[\norm{W_{e}P_{\mathcal{R}(H^{T})}(f(y) - x)}^{2}\right] &= E_{y,P_{\mathcal{R}(H^{T})}}\left[\norm{W_{e}P_{\mathcal{R}(H^{T})}(f(y) - x_{ML})}^{2} + 2 \nabla_{H^{T}C^{-1}y}.\left(\left(W_{e}P_{\mathcal{R}(H^{T})}\right)^{T}\left(W_{e}P_{\mathcal{R}(H^{T})}\right)f(y)\right)\right] \\ & + c
+\end{align*}
+where $P_{\mathcal{R}(H^{T})}$ denotes the projection matrix to range space of $H^{T}$ and $x_{ML} = (H^{T}C^{-1}H)^{\dagger}H^{T}C^{-1}y$. $W$ is given by $W_{e} = E_{H}[P_{\mathcal{R}(H^{T})}]^{-\frac{1}{2}}$.
+\end{quote}
+In our case $P_{\mathcal{R}(H^{T})} = P, C^{-1} = \frac{1}{1 - \bar{\alpha}_{t}}I, y = \bar{x}_{t}, x = \bar{x}_{0}, ,W_{e} = E[P]^{-\frac{1}{2}} = W$ (observe that $W$ correctly fits) and
+\begin{align*}
+    x_{ML} &= \left(H^{T}C^{-1}H\right)^{\dagger}H^{T}C^{-1}y \\
+    &= \frac{\sqrt{\bar{\alpha}_{t}}}{1 - \bar{\alpha}_{t}}\left(\frac{\bar{\alpha}_{t}}{1 - \bar{\alpha}_{t}}P^{2}\right)^{\dagger}P\bar{x}_{t} \\
+    &= \frac{\sqrt{\bar{\alpha}_{t}}}{1 - \bar{\alpha}_{t}}\frac{1 - \bar{\alpha}_{t}}{\bar{\alpha}_{t}}PP\bar{x}_{t} \\
+    &= \frac{1}{\sqrt{\bar{\alpha}_{t}}}P\bar{x}_{t}
+\end{align*}
+Putting it back, our LHS becomes
+\begin{align*}
+    E_{y, H}\left[\norm{WP_{\mathcal{R}(H^{T})}(f(y) - x)}^{2}\right] &= E\left[\norm{WP(f_{\theta}(\bar{x}_{t}, t) - \bar{x}_{0})}^{2}\right]
+\end{align*}
+which is what we wanted and RHS becomes
+\begin{align*}
+    & E\left[\norm{f_{\theta}(\bar{x}_{t}, t) - \frac{1}{\sqrt{\bar{\alpha}_{t}}}\bar{x}_{t}}^{2} + 2 \nabla_{\frac{\sqrt{\bar{\alpha}_{t}}}{1 - \bar{\alpha}_{t}}P\bar{x}_{t}}.(W^{2}Pf_{\theta}(\bar{x}_{t}, t))\right] + c \\
+    &= E\left[\norm{f_{\theta}(\bar{x}_{t}, t) - \frac{1}{\sqrt{\bar{\alpha}_{t}}}\bar{x}_{t}}^{2} + 2\frac{1 - \bar{\alpha}_{t}}{\sqrt{\bar{\alpha}_{t}}}\nabla_{P\bar{x}_{t}}.(W^{2}Pf_{\theta}(\bar{x}_{t}, t))\right] \\
+    &= E\left[\norm{f_{\theta}(\bar{x}_{t}, t) - \frac{1}{\sqrt{\bar{\alpha}_{t}}}\bar{x}_{t}}^{2} + 2\frac{1 - \bar{\alpha}_{t}}{\sqrt{\bar{\alpha}_{t}}}\nabla_{\bar{x}_{t}}.(W^{2}Pf_{\theta}(\bar{x}_{t}, t))\right]
+\end{align*}
+The last step is because divergences with respect to $\bar{x}_{t}$ and with respect to $P\bar{x}_{t}$ are identical, because $W^{2}Pf_{\theta}(\bar{x}_{t}, t)$ equals zero in entries where $P$ is zero. This completes the proof of proposition 3.2 from the paper.
+\section{Diversion}
+Inspired from DDIM, we will ask the following question
+\begin{quote}
+    What should be $q(\bar{x}_{t-1}|\bar{x}_{t},\bar{x}_{0})$ so that the conditional $q(\bar{x}_{t}|\bar{x}_{0})$ that we derived above matches ?
+\end{quote}
+We can write
+\begin{align*}
+    q(\bar{x}_{t-1} | \bar{x}_{0}) &= \int q(\bar{x}_{t-1}, \bar{x}_{t}|\bar{x}_{0})\text{d}\bar{x}_{t} \\
+    &= \int q(\bar{x}_{t-1}|\bar{x}_{t},\bar{x}_{0})q(\bar{x}_{t}|\bar{x}_{0})\text{d}\bar{x}_{T}
+\end{align*}
+Suppose if we choose
+\begin{align*}
+    q(\bar{x}_{t-1}|\bar{x}_{t},\bar{x}_{0}) = \mathcal{N}\left(\sqrt{\bar{\alpha}_{t-1}}Px_{0} + \sqrt{\frac{1 - \bar{\alpha}_{t-1} - \sigma_{t}^{2}}{1 - \bar{\alpha}_{t}}}(\bar{x}_{t} - \sqrt{\bar{\alpha}_{t}}Px_{0}), \sigma_{t}^{2}I\right)
+\end{align*}
+then using the results from PRML (2.113, 2.114) we have marginals match.
+\end{document}
+`

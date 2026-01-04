@@ -1,0 +1,276 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{geometry}
+% \usepackage{showframe}
+% \usepackage{exercise}
+
+\doublespacing
+% https://tex.stackexchange.com/questions/193964/how-to-increase-the-width-of-the-page-used-by-my-text
+% \setlength{\oddsidsemargin}{2pt}
+% \setlength{\textwidth}{430pt}%
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{DDPM}
+\author{...}
+\date{20 June 2025}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+This document is not self contained that is it assumes you know this and readings things once again. If you reading DDPM first time, then this is not the good place to start with. We want to train a diffusion model that can sample from data distribution $s(x_{0})$ where $x_{0} \in \mathbb{R}^{D}$. To do this, traditionally we are given $N$ samples that is $x_{0}^{(1)},x_{0}^{(2)},\dots,x_{0}^{(N)}$ sampled from $s$. To accomplish this task, diffusion models assume that data comes from parametric distribution $p_{\theta}(x)$ and find $\theta$ that maximizes the likelihood that is
+\begin{align*}
+    \arg\max_{\theta} \sum_{i=1}^{N} \log p_{\theta}(x_{0}^{(i)})
+\end{align*}
+We take $p_{\theta}$ to be a markov chain. To be more precise, suppose $x^{(i)}_{1}, \dots, x^{(i)}_{T}$ denotes the latent variables for $i$'th sample, then we assume that $p_{\theta}(x^{(i)}_{T}) = \mathcal{N}(0, I)$ and $p_{\theta}(x^{(i)}_{t-1}|x^{(i)}_{t}) = \mathcal{N}(x_{t-1}^{(i)}; \mu_{\theta}(x^{(i)}_{t},t), \Sigma_{\theta}(x^{(i)}_{t}, t))$ where $\mu_{\theta}, \Sigma_{\theta}$ denotes the mean and covariance. So as per assumption of diffusion models, it says that to generate a sample $x_{0}$ from $s$, someones generates a sample $x_{T}$ from $\mathcal{N}(0, I)$, then goes to generate $x_{t-1}$ from the conditional $\mathcal{N}(x_{t-1}^{(i)}; \mu_{\theta}(x^{(i)}_{t},t), \Sigma_{\theta}(x^{(i)}_{t}, t))$ till we get $x_{0}$. We will expand more on this in next section. \\
+To make things easier from now on, we will assume that we only have one example denoted by $x_{0}$ and it's corresponding latent variables as $x_{1},\dots,x_{T}$. The log likelihood can't be maximized that easily because
+\begin{align*}
+    \log p_{\theta}(x) &= \log \int p_{\theta}(x_{0},\dots,x_{T})\text{d}x_{1},\dots,\text{d}x_{T} \\
+    &= \log \int p_{\theta}(x_{T})\prod_{t=1}^{T}p_{\theta}(x_{t-1}|x_{t})\text{d}x_{1},\dots,\text{d}x_{T}
+\end{align*}
+the integral is intractable (In case where the conditional $x_{t-1}|x_{t}$ mean is linear in $x_{t}$, then integral has closed form solution. Check PRML book section - 2.113) and because of this calculating the gradient with respect to $\theta$ is also problematic. To circumvent this, we will take the motivation of EM algorithm where instead of maximizing the likelihood, we maximize the evidence lower bound (ELBO). Let's see what it is first, but there also we will face a problem. \\
+Suppose $q$ is any valid distribution over the latents $x_{1},\dots,x_{T}$, then log-likelihood can be written as
+\begin{align*}
+    \log p_{\theta}(x_{0}) &= \int q(x_{1},\dots,x_{T})\log \frac{p_{\theta}(x_{0},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \int q(x_{1},\dots,x_{T})\log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\frac{q(x_{1},\dots,x_{T})}{q(x_{1},\dots,x_{T})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
+    &=  \int q(x_{1},\dots,x_{T}) \log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{q(x_{1},\dots,x_{T})}\right) \text{d}x_{1}\dots\text{d}x_{T} + \int q(x_{1},\dots,x_{T})\log \left(\frac{q(x_{1},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\right)\text{d}x_{1}\dots\text{d}x_{T}
+\end{align*}
+The first term is called as ELBO and second term is KL divergence. In EM algorithm, what people do is start with a guess $\theta_{1}$ and set $q(x_{1},\dots,x_{T}) = p_{\theta_{1}}(x_{1},\dots,x_{T}|x_{0})$ (called as E step where $q$ is set as posterior) and maximize the ELBO with respect to $\theta$ (called as M step) to get the next guess $\theta_{2}$. Because our marginal $p_{\theta}(x_{0})$ was intractable, the posterior $p_{\theta}(x_{1},\dots,x_{T}|x_{0})$ is also intractable meaning $E$ step is something we can't do. To overcome this, we approximate the posterior and the methods which approximate the posterior are called as variational inference methods. \\
+Once we have approximation, we just train the model by maximizing ELBO with respect $\theta$ and $q$'s approximation.
+\section{Variational Method}
+\subsection{ELBO}
+The diffusion model has $T$ latent variables. Let's denote the data as $x_{0} \in \mathbb{R}^{D}$ and $x_{1},\dots,x_{T} \in \mathbb{R}^{D}$ as latent variables. If we denote the parameteric distribution as $p_{\theta}$, then log likelihood for one point will be
+\begin{align*}
+    \log p_{\theta}(x_{0}) = \int q(x_{1},\dots,x_{T}) \log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{q(x_{1},\dots,x_{T})}\right) \text{d}x_{1}\dots\text{d}x_{T} + \int q(x_{1},\dots,x_{T})\log \left(\frac{q(x_{1},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\right)\text{d}x_{1}\dots\text{d}x_{T}
+\end{align*}
+where $q$ is any valid joint distribution over the latent variables. Here, I will list the assumptions taken by the model
+\begin{enumerate}
+    \item To generate data from latent variables, we assume that it follows markov chain. That is we assume that $x_{T} \sim \mathcal{N}(x_{T} ; 0, I)$ and the joint distribution (over data and latent) is given by
+        \begin{align*}
+            p_{\theta}(x_{0},\dots,x_{T}) &= p(x_{T})p(x_{T-1} | x_{T}) \dots p(x_{0} | x_{1}) \\
+            &= p(x_{T}) \prod_{t=1}^{T} p_{\theta}(x_{t-1} | x_{t})
+        \end{align*}
+    Each term in the above product is assumed to be gaussian that is ($1 \leq t \leq T$)
+        \begin{align*}
+            p_{\theta}(x_{t-1} | x_{t})  = \mathcal{N}(x_{t-1}; \mu_{\theta}(x_{t}, t), \Sigma_{\theta}(x_{t}, t))
+        \end{align*}
+    The $\theta$ is the parameter of the model that we are trying to estimate. Observe that $\mu$ and $\Sigma$ are functions that takes $x_{t}, t$ as inputs. Something to think is, do we need to give $t$ as input or can we make it independent of $t$. Usually these functions are approximated by neural net but these are implementation details. This is also called as reverse process (that is starting from latent, we get data).
+    \item The distribution $q$ which in case of EM is chosen as posterior $p(x_{1},\dots,x_{T} | x_{0})$ is approximated by markov chain. As this is the approximation of posterior, we want it to be dependent on $x_{0}$. We write 
+        \begin{align*}
+            q(x_{1},\dots,x_{T}) &= q(x_{1})q(x_{2} | x_{1})\dots q(x_{T} | x_{T-1}) \\
+            &= q(x_{1})\prod_{t=2}^{T}q(x_{t} | x_{t-1})
+        \end{align*}
+    where each term in the product will be ($t \geq 2$)
+        \begin{align*}
+            q(x_{t} | x_{t-1}) = \mathcal{N}(x_{t}; \sqrt{1 - \beta_{t}}x_{t - 1}, \beta_{t}I)
+        \end{align*}
+    Also we define
+        \begin{align*}
+            q(x_{1}) = \mathcal{N}(x_{1}; \sqrt{1 - \beta_{1}}x_{0}, \beta_{1}I)
+        \end{align*}
+    This is where we give the dependence on $x_{0}$, so the joint distribution $q$ also depends on $x_{0}$. To show this dependence we will denote the distribution as $q(x_{1},\dots,x_{T} | x_{0})$ and we can write
+        \begin{align*}
+            q(x_{1},\dots,x_{T} | x_{0}) = \prod_{t=1}^{T} q(x_{t} | x_{t-1})
+        \end{align*}
+    and for $1 \leq t \leq T$ we have
+        \begin{align*}
+            q(x_{t} | x_{t-1}) = \mathcal{N}(x_{t}; \sqrt{1 - \beta_{t}}x_{t-1}, \beta_{t}I)
+        \end{align*}
+    where $\beta_{1},\dots,\beta_{T} \in \mathbb{R}_{+}$. Observe carefully that by change of notation, we have implicitly defined a distribution $q(x_{0})$ which we don't know as of now. For our analysis we will not be needing any assumption on this distribution (If we need $q(x_{0})$ then we are doing something wrong). Note that there are no learnable parameters for $q$ unlike VAE.
+\end{enumerate}
+In this case, the ELBO will be
+\begin{align*}
+    L = \int q(x_{1},\dots,x_{T} | x_{0}) \log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{q(x_{1},\dots,x_{T} | x_{0})}\right)\text{d}x_{1}\dots\text{d}x_{T}
+\end{align*}
+We have write to this somehow in terms where we can analytically compute (If there are some terms which we can't compute, then we will approximate using monte carlo estimates) and this procedure is usually called as variance reduction. In the above expression, there will be a term
+\begin{align*}
+    \int q(x_{1},\dots,x_{T} | x_{0}) \log(p(x_{T})) \text{d}x_{1}\dots\text{d}x_{T}
+\end{align*}
+If we decompose $q$ in usual way, we will get
+\begin{align*}
+    \int q(x_{1} | x_{0}) q(x_{2} | x_{1}) \dots q(x_{T} | x_{T-1}) \log (p(x_{T})) \text{d}x_{1}\dots\text{d}x_{T}
+\end{align*}
+and we can't marginalize with any variables. To make things easy, we will do the following
+\begin{align*}
+    \int q(x_{T} | x_{0})q(x_{T-1} | x_{T}, x_{0}) \dots q(x_{1} | x_{2}, \dots, x_{T}, x_{0}) \log p(x_{T}) \text{d}x_{1}\dots\text{d}x_{T}
+\end{align*}
+and here we can easily marginalize that is $\int q(x_{1} | x_{2},\dots,x_{T}, x_{0})\text{d}x_{1} = 1$ and so on. The above term will be simplified as
+\begin{align*}
+    \int q(x_{1},\dots,x_{T} | x_{0}) \log(p(x_{T})) \text{d}x_{1}\dots\text{d}x_{T} = \int q(x_{T} | x_{0}) \log p(x_{T}) \text{d}x_{T}
+\end{align*}
+So we will write ELBO as
+\begin{align*}
+    L &= \int q(x_{1},\dots,x_{T} | x_{0}) \log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{q(x_{1},\dots,x_{T} | x_{0})}\right)\text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \int q(x_{1},\dots,x_{T}|x_{0})\log \left(\frac{p(x_{T}) \prod_{t=1}^{T} p_{\theta}(x_{t-1}|x_{t})}{q(x_{T}|x_{0})\prod_{t=2}^{T}q(x_{t-1}|x_{t},\dots,x_{T},x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \int q(x_{1},\dots,x_{T}|x_{0}) \log \left(\frac{p(x_{T})p_{\theta}(x_{0} | x_{1})\prod_{t=2}^{T}p_{\theta}(x_{t-1} | x_{t})}{q(x_{T}|x_{0}) \prod_{t=2}^{T} q(x_{t-1}|x_{t},\dots,x_{T},x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \int q(x_{1},\dots,x_{T}|x_{0}) \log \left(\frac{p(x_{T})}{q(x_{T} | x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} + \int q(x_{1},\dots,x_{T}|x_{0}) \log p_{\theta}(x_{0} | x_{1}) \text{d}x_{1}\dots\text{d}x_{T} \\ & \quad \quad + \int q(x_{1},\dots,x_{T}|x_{0}) \sum_{t=2}^{T}\log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t},\dots,x_{T},x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \int q(x_{T}|x_{0}) \log \left(\frac{p(x_{T})}{q(x_{T} | x_{0})}\right) \text{d}x_{T} + \int q(x_{1}|x_{0})q(x_{2}|x_{1})\dots q(x_{T} | x_{T-1})\log p_{\theta}(x_{0}|x_{1})\text{d}x_{1}\dots\text{d}x_{T} \\ & \quad \quad + \int q(x_{1},\dots,x_{T}|x_{0}) \sum_{t=2}^{T}\log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t},\dots,x_{T},x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \underbrace{\int q(x_{T}|x_{0}) \log \left(\frac{p(x_{T})}{q(x_{T} | x_{0})}\right) \text{d}x_{T}}_{-KL(q(x_{T}|x_{0}) || p(x_{T}))} + \underbrace{\int q(x_{1} | x_{0}) \log p_{\theta}(x_{0} | x_{1}) \text{d}x_{1}}_{E_{q(x_{1}|x_{0})}[\log p_{\theta}(x_{0}|x_{1})]} + \int q(x_{1},\dots,x_{T}|x_{0}) \sum_{t=2}^{T}\log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t},\dots,x_{T},x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T}
+\end{align*}
+We will consider the denominator in the third term which will be
+\begin{align*}
+    q(x_{t-1}|x_{t},\dots,x_{T},x_{0}) &= \frac{q(x_{t-1},\dots,x_{T} | x_{0})}{q(x_{t},\dots,x_{T} | x_{0})} \\
+    &= \frac{q(x_{t-1}|x_{0})q(x_{t}|x_{t-1})q(x_{t+1}|x_{t})\dots q(x_{T}|x_{T-1})}{q(x_{t}|x_{0})q(x_{t+1}|x_{t})\dots q(x_{T}|x_{T-1})} \\
+    &= \frac{q(x_{t-1}|x_{0})q(x_{t}|x_{t-1})}{q(x_{t} | x_{0})} \\
+    &= \frac{q(x_{t-1}|x_{0})q(x_{t}|x_{t-1},x_{0})}{q(x_{t}|x_{0})} \\
+    &= \frac{q(x_{t-1},x_{t}|x_{0})}{q(x_{t} | x_{0})} \\
+    &= q(x_{t-1}|x_{t},x_{0})
+\end{align*}
+Also using the above equation, we can write the joint distribution as
+\begin{align*}
+    q(x_{1},\dots,x_{T}|x_{0}) &= q(x_{T}|x_{0})q(x_{T-1}|x_{T},x_{0})\dots q(x_{1}|x_{2},\dots,x_{T},x_{0}) \\
+    &= q(x_{T}|x_{0}) \prod_{k=2}^{T} q(x_{k-1}|x_{k},\dots,x_{T},x_{0}) \\
+    &= q(x_{T}|x_{0})\prod_{k=2}^{T} q(x_{k-1}|x_{k},x_{0})
+\end{align*}
+The third term will be
+\begin{align*}
+    \int q(x_{1},\dots,x_{T}|x_{0}) \sum_{t=2}^{T}\log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t},\dots,x_{T},x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} &= \sum_{t=2}^{T} \int q(x_{1},\dots,x_{T}|x_{0})\log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t}, x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \sum_{t=2}^{T} \int \prod_{k=1}^{T} q(x_{k}|x_{k-1}) \log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t}, x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
+    &= \sum_{t=2}^{T}\int \prod_{k=1}^{t}q(x_{k}|x_{k-1}) \log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t}, x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{t} \\
+    &= \sum_{t=2}^{T} \int q(x_{1},\dots,x_{t} | x_{0}) \log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t}, x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{t} \\
+    &= \sum_{t=2}^{T} \int q(x_{t}|x_{0})\prod_{k=2}^{t}q(x_{k-1}|x_{k},x_{0}) \log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t}, x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{t} \\
+    &= \sum_{t=2}^{T} \int q(x_{t}|x_{0})q(x_{t-1}|x_{t},x_{0}) \log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t}, x_{0})}\right) \text{d}x_{t-1}\text{d}x_{t} \\
+    &= \sum_{t=2}^{T} \int q(x_{t}|x_{0}) \left(\int q(x_{t-1}|x_{t},x_{0}) \log \left(\frac{p_{\theta}(x_{t-1}|x_{t})}{q(x_{t-1}|x_{t}, x_{0})}\right) \text{d}x_{t-1}\right)\text{d}x_{t} \\
+    &= -\sum_{t=2}^{T} E_{q(x_{t}|x_{0})}\left[KL\left(q(x_{t-1}|x_{t},x_{0}) || p_{\theta}(x_{t-1}|x_{t})\right)\right]
+\end{align*}
+So the final expression of ELBO (which we want to maximize) will be
+\begin{align*}
+    L = E_{q(x_{1}|x_{0})}[\log p_{\theta}(x_{0}|x_{1})] - KL(q(x_{T}|x_{0}) || p(x_{T})) -\sum_{t=2}^{T} E_{q(x_{t}|x_{0})}\left[KL\left(q(x_{t-1}|x_{t},x_{0}) || p_{\theta}(x_{t-1}|x_{t})\right)\right]
+\end{align*}
+So to calculate we need distributions of $q(x_{t}|x_{0})$ (to be fair, we only need for $t = T$ but we can calculate for any $t$) and $q(x_{t-1}|x_{t},x_{0})$. There is also another reason to calculate the distribution of $q(x_{t}|x_{0})$.
+\subsubsection{Required Distributions}
+We know that for $1 \leq t \leq T$
+\begin{align*}
+    q(x_{t}|x_{t-1}) = \mathcal{N}(x_{t}; \sqrt{1 - \beta_{t}}x_{t-1}, \beta_{t}I)
+\end{align*}
+If we assume that for a given $t$, $\forall \: 0 \leq k \leq t - 1 : \epsilon_{k} \sim \mathcal{N}(0, I)$ and independent then we can write (expanding the recursion)
+\begin{align*}
+    x_{t} &= \sqrt{1 - \beta_{t}}x_{t-1} + \sqrt{\beta_{t}}\epsilon_{t-1} \\
+    &= \sqrt{\prod_{k=1}^{t}(1 - \beta_{k})}x_{0} + \underbrace{\sqrt{\beta_{t}}\epsilon_{t-1} + \sqrt{(1 - \beta_{t})\beta_{t-1}}\epsilon_{t-2} + \dots + \sqrt{(1-\beta_{t})\dots(1 - \beta_{2})\beta_{1}}\epsilon_{0}}_{\epsilon}
+\end{align*}
+As all $\epsilon_{k}$ have mean $0$, $x_{t}|x_{0}$ will also have mean $0$. As it's sum of independent gaussian's, the sum will also be gaussian. Now consider the covariance which will be
+\begin{align*}
+    E[\epsilon \epsilon^{T}] &= (\beta_{t} + (1-\beta_{t})\beta_{t-1} + \dots + (1-\beta_{t})\dots(1-\beta_{2})\beta_{1})I \\
+    &= (1 - \left(1 - \beta_{t} - (1-\beta_{t})\beta_{t-1} - \dots - (1-\beta_{t})\dots(1-\beta_{2})\beta_{1}\right))I \\
+    &= (1 - \left((1 - \beta_{t})(1 - \beta_{t-1}) - (1 - \beta_{t})(1 - \beta_{t-1})\beta_{t-2} - \dots - (1 - \beta_{t})\dots(1 - \beta_{2})\beta_{1}\right))I \\
+    &= \left(1 - \prod_{k=1}^{t}(1 - \beta_{k})\right)I
+\end{align*}
+This implies we have
+\begin{align*}
+    x_{t} = \sqrt{\prod_{k=1}^{t}(1 - \beta_{k})}x_{0} + \sqrt{\left(1 - \prod_{k=1}^{t}(1 - \beta_{k})\right)}\zeta
+\end{align*}
+where $\zeta \sim \mathcal{N}(0, I)$. If we define $\alpha_{t} = 1 - \beta_{t}$ and $\bar{\alpha}_{t} = \prod_{k=1}^{t}\alpha_{t}$, we have for $1 \leq t \leq T$
+\begin{align*}
+    q(x_{t}|x_{0}) = \mathcal{N}(x_{t}; \sqrt{\bar{\alpha}_{t}}x_{0}, (1 - \bar{\alpha}_{t})I)
+\end{align*}
+Now we need to calculate $q(x_{t-1}|x_{t}, x_{0})$ which is
+\begin{align*}
+    q(x_{t-1}|x_{t}, x_{0}) &= \frac{q(x_{t-1},x_{t}|x_{0})}{q(x_{t}|x_{0})} \\
+    &= \frac{q(x_{t-1}|x_{0})q(x_{t}|x_{t-1})}{q(x_{t}|x_{0})} \\
+    &= \frac{\mathcal{N}(x_{t-1};\sqrt{\bar{\alpha}_{t-1}}x_{0},(1 - \bar{\alpha}_{t-1})I)\mathcal{N}(x_{t}; \sqrt{\alpha_{t}}x_{t-1}, (1-\alpha_{t})I)}{\mathcal{N}(x_{t}; \sqrt{\bar{\alpha}_{t}}x_{0}, (1 - \bar{\alpha}_{t})I)}
+\end{align*}
+As are all gaussian, we will get distribution $q(x_{t-1}|x_{t},x_{0})$ also gaussian. I recommend to check the proof given in stanley chan tutorial (it's really good) to calculate the mean and covariance for $q(x_{t-1}|x_{t},x_{0})$. It will be ($2 \leq t \leq T$)
+\begin{align*}
+    q(x_{t-1}|x_{t},x_{0}) = \mathcal{N}(x_{t-1}; \mu_{q}(x_{t},x_{0}), \Sigma_{q}(x_{t},x_{0}))
+\end{align*}
+where
+\begin{align*}
+    &\begin{aligned}
+        \mu_{q}(x_{t},x_{0}) = \frac{(1 - \bar{\alpha}_{t-1})\sqrt{\alpha_{t}}}{1 - \bar{\alpha}_{t}}x_{t} + \frac{(1 - \alpha_{t})(\sqrt{\bar{\alpha}_{t-1}})}{1 - \bar{\alpha}_{t}}x_{0}
+    \end{aligned} \\
+    &\begin{aligned}
+        \Sigma_{q}(x_{t},x_{0}) = \frac{(1 - \alpha_{t})(1 - \bar{\alpha}_{t-1})}{1 - \bar{\alpha}_{t}}I = \sigma_{t}^{2}I
+    \end{aligned}
+\end{align*}
+We only defined $\sigma_{t}$ for $2 \leq t \leq T$. For the sake of easy notation we will define $\sigma_{1}^{2}$ as some constant (for $\sigma_{1}$ we should not use the above formulae).
+\subsection{Training And Inference}
+Given that we have required things, coming back to ELBO we get
+\begin{align*}
+    L = E_{q(x_{1}|x_{0})}[\log p_{\theta}(x_{0}|x_{1})] - KL(q(x_{T}|x_{0}) || p(x_{T})) -\sum_{t=2}^{T} E_{q(x_{t}|x_{0})}\left[KL\left(q(x_{t-1}|x_{t},x_{0}) || p_{\theta}(x_{t-1}|x_{t})\right)\right]
+\end{align*}
+The second term is KL divergence between $q(x_{T}|x_{0}) = \mathcal{N}(x_{T}; \sqrt{\bar{\alpha}_{T}}x_{0}, (1 - \bar{\alpha_{T}})I)$ and $p(x_{T}) = \mathcal{N}(x_{T}; 0, I)$ which doesn't depend on learnable parameters $\theta$, so we can ignore this term in the optimization. \\
+As $q(x_{t-1}|x_{t}, x_{0}) = \mathcal{N}(x_{t-1}; \mu_{q}(x_{t},x_{0}), \sigma_{t}^{2}I)$ and we are calculating the KL divergence of this distribution with $p_{\theta}(x_{t-1}|x_{t}) = \mathcal{N}(x_{t-1};  \mu_{\theta}(x_{t}, t), \Sigma_{\theta}(x_{t}, t))$,authors chose $\Sigma_{\theta}(x_{t}, t) = \sigma_{t}^{2}I$ (even for $t=1$), that is no learnable parameters and also it will be now easy to calculate the KL divergence with $q(x_{t-1} | x_{t},x_{0})$. In this case, the KL divergence will be ($2 \leq t \leq T$)
+\begin{align*}
+    KL\left(q(x_{t-1}|x_{t},x_{0}) || p_{\theta}(x_{t-1}|x_{t})\right) = \frac{1}{2\sigma_{t}^{2}}\norm{\mu_{\theta}(x_{t}, t) - \mu_{q}(x_{t}, x_{0})}^{2}
+\end{align*}
+So in an ideal world, we want our function $\mu_{\theta}(x_{t}, t)$ to predict $\mu_{q}(x_{t}, x_{0}) = \frac{(1 - \bar{\alpha}_{t-1})\sqrt{\alpha_{t}}}{1 - \bar{\alpha}_{t}}x_{t} + \frac{(1 - \alpha_{t})(\sqrt{\bar{\alpha}_{t-1}})}{1 - \bar{\alpha}_{t}}x_{0}$. As $x_{t}$ is given input to the network, we can define new network $\hat{x}_{\theta}(x_{t}, t)$ that will try to predict $x_{0}$. In this case of parameterization, we will have
+\begin{align*}
+    \mu_{\theta}(x_{t}, t) = \frac{(1 - \bar{\alpha}_{t-1})\sqrt{\alpha_{t}}}{1 - \bar{\alpha}_{t}}x_{t} + \frac{(1 - \alpha_{t})(\sqrt{\bar{\alpha}_{t-1}})}{1 - \bar{\alpha}_{t}}\hat{x}_{\theta}(x_{t},t)
+\end{align*}
+where $\hat{x}_{\theta}(x_{t},t)$ is another function. We also want $\mu_{\theta}(x_{1},1)$ to be equal to $x_{0}$ (we will see the reason below), so we define $\alpha_{0} = 1, \bar{\alpha}_{0} = 1$ then above formulae gives us $\mu_{\theta}(x_{1},1) = \hat{x}_{\theta}(x_{1}, 1)$. \\
+So the KL divergence term will be
+\begin{align*}
+    KL(q(x_{t-1}|x_{t},x_{0}) || p(x_{t-1}, x_{t})) &= \frac{1}{2\sigma_{t}^{2}}\norm{\mu_{\theta}(x_{t},t) - \mu_{q}(x_{t}, x_{0})}^{2} \\
+    &= \frac{1}{2\sigma_{t}^{2}}\frac{(1 - \alpha_{t})^{2}\bar{\alpha}_{t-1}}{(1 - \bar{\alpha}_{t})^{2}}\norm{\hat{x}_{\theta}(x_{t}, t) - x_{0}}^{2}
+\end{align*}
+As per our assumption above, we will have $p_{\theta}(x_{0}|x_{1}) = \mathcal{N}(x_{0}; \mu_{\theta}(x_{1},  1), \sigma_{1}^{2}I)$,
+\begin{align*}
+    E_{q(x_{1}|x_{0})}[\log p_{\theta}(x_{0}|x_{1})] &= E_{q(x_{1}|x_{0})}\left[\log \left(\frac{1}{(2\pi)^{\frac{D}{2}}\sigma_{t}^{D}}e^{-\frac{1}{2\sigma_{1}^{2}}\norm{x_{0} - \mu_{\theta}(x_{1}, 1)}^{2}}\right)\right] \\
+    &= -E_{q(x_{1}|x_{0})}\left[\frac{1}{2\sigma_{1}^{2}}\norm{\mu_{\theta}(x_{1}, 1) - x_{0}}^{2}\right] + \underbrace{C}_{\text{constant}} \\
+    &= -E_{q(x_{1}|x_{0})}\left[\frac{1}{2\sigma_{1}^{2}}\norm{\hat{x}_{\theta}(x_{1},1) - x_{0}}^{2}\right] + C \\
+    &=  -E_{q(x_{1}|x_{0})}\left[\frac{1}{2\sigma_{1}^{2}}\frac{(1 - \alpha_{1})^{2}\bar{\alpha}_{0}}{(1 - \bar{\alpha}_{1})^{2}}\norm{\hat{x}_{\theta}(x_{1}, 1) - x_{0}}^{2}\right] + C
+\end{align*}
+From our second step, in an ideal world we want $\mu_{\theta}(x_{1},1) = x_{0}$. To have a formulae for $\mu_{\theta}(x_{t},t)$ that works for all $t$, we just define $\alpha_{0} = \bar{\alpha}_{0} = 1$ which is what we did above. In this case our ELBO will be ($KL(q(x_{T}|x_{0}||p(x_{T})))$ is included in the constant $C$)
+\begin{align*}
+    L &= E_{q(x_{1}|x_{0})}[\log p_{\theta}(x_{0}|x_{1})] - KL(q(x_{T}|x_{0}) || p(x_{T})) -\sum_{t=2}^{T} E_{q(x_{t}|x_{0})}\left[KL\left(q(x_{t-1}|x_{t},x_{0}) || p_{\theta}(x_{t-1}|x_{t})\right)\right] \\
+    &= -E_{q(x_{1}|x_{0})}\left[\frac{1}{2\sigma_{1}^{2}}\frac{(1 - \alpha_{1})^{2}\bar{\alpha}_{0}}{(1 - \bar{\alpha}_{1})^{2}}\norm{\hat{x}_{\theta}(x_{1}, 1) - x_{0}}^{2}\right] - \sum_{t=2}^{T}E_{q(x_{t}|x_{0})}\left[\frac{1}{2\sigma_{t}^{2}}\frac{(1 - \alpha_{t})^{2}\bar{\alpha}_{t-1}}{(1 - \bar{\alpha}_{t})^{2}}\norm{\hat{x}_{\theta}(x_{t}, t) - x_{0}}^{2}\right] + C \\
+    &= -\sum_{t=1}^{T}E_{q(x_{t}|x_{0})}\left[\frac{1}{2\sigma_{t}^{2}}\frac{(1 - \alpha_{t})^{2}\bar{\alpha}_{t-1}}{(1 - \bar{\alpha}_{t})^{2}}\norm{\hat{x}_{\theta}(x_{t}, t) - x_{0}}^{2}\right] + C
+\end{align*}
+The term $\norm{\hat{x}_{\theta}(x_{t}, t) - x_{0}}^{2}$ shows that we are trying to predict denoised image ($x_{0}$) given noisy image $x_{t}$. Authors in the paper mentioned that if we predict noise rather than original image, the performance of the model is better. Let's rewrite the ELBO in that case. \\
+We know that $x_{t} = \sqrt{\bar{\alpha}_{t}}x_{0} + \sqrt{1 - \bar{\alpha}_{t}}\epsilon \implies x_{0} = \frac{1}{\sqrt{\bar{\alpha}_{t}}}(x_{t} - \sqrt{1 - \bar{\alpha}_{t}}\epsilon)$. In this case
+\begin{align*}
+    \mu_{q}(x_{t}, x_{0}) &= \frac{(1 - \bar{\alpha}_{t-1})\sqrt{\alpha_{t}}}{1 - \bar{\alpha}_{t}}x_{t} + \frac{(1 - \alpha_{t})(\sqrt{\bar{\alpha}_{t-1}})}{1 - \bar{\alpha}_{t}}x_{0} \\
+    &= \frac{(1 - \bar{\alpha}_{t-1})\sqrt{\alpha_{t}}}{1 - \bar{\alpha}_{t}}x_{t} + \frac{(1-\alpha_{t})\sqrt{\bar{\alpha}_{t-1}}}{1-\bar{\alpha_{t}}}\left(\frac{1}{\sqrt{\bar{\alpha}_{t}}}(x_{t} - \sqrt{1 - \bar{\alpha}_{t}}\epsilon)\right) \\
+    &= \frac{1}{\sqrt{\alpha_{t}}}\left(x_{t} - \frac{1-\alpha_{t}}{\sqrt{1-\bar{\alpha}_{t}}}\epsilon\right)
+\end{align*}
+Like previous, we want $\mu_{\theta}(x_{t}, t)$ to be equal to $\mu_{q}(x_{t},x_{0})$, so we define new network $\hat{\epsilon}_{\theta}(x_{t},t)$ which will predict $\epsilon$. In this case of parameterization we get
+\begin{align*}
+    \mu_{\theta}(x_{t},t) = \frac{1}{\sqrt{\alpha}_{t}}\left(x_{t} - \frac{1 - \alpha_{t}}{\sqrt{1 - \bar{\alpha}_{t}}}\hat{\epsilon}_{\theta}(x_{t}, t)\right)
+\end{align*}
+With these definitions, we also have
+\begin{align*}
+    x_{t} = \sqrt{\bar{\alpha}_{t}}\hat{x}_{\theta}(x_{t}, t) + \sqrt{1-\bar{\alpha}_{t}}\hat{\epsilon}_{\theta}(x_{t}, t)
+\end{align*}
+This implies
+\begin{align*}
+    \sqrt{\bar{\alpha}_{t}}(\hat{x}_{\theta}(x_{t}, t) - x_{0}) + \sqrt{1-\bar{\alpha}_{t}}(\hat{\epsilon}_{\theta}(x_{t}, t) - \epsilon) = 0
+    \implies \hat{x}_{\theta}(x_{t},t) - x_{0} = -\sqrt{\frac{1-\bar{\alpha}_{t}}{\bar{\alpha}_{t}}}(\hat{\epsilon}_{\theta}(x_{t}, t) - \epsilon)
+\end{align*}
+The ELBO if we predict noise will be
+\begin{align*}
+    L = -\sum_{t=1}^{T}E_{q(x_{t}|x_{0})}\left[\frac{1}{2\sigma_{t}^{2}}\frac{(1 - \alpha_{t})^{2}}{\bar{\alpha}_{t}(1 - \bar{\alpha}_{t})}\norm{\hat{\epsilon}_{\theta}(x_{t}, t) - \epsilon}^{2}\right]
+\end{align*}
+Authors call the above version of ELBO as weighted variational objective. The unweighted version (simple) will be
+\begin{align*}
+    L_{simple} = -\sum_{t=1}^{T}E_{q(x{t}|x_{0})}\left[\norm{\hat{\epsilon}_{\theta}(x_{t},t) - \epsilon}^{2}\right]
+\end{align*}
+is used for training. Another way to see is that we choose $\sigma_{t}$ such that weights becomes $1$. Authors reported that using this gives better performance. \\
+The inference is simple that is we start with $x_{T} \sim \mathcal{N}(0, I)$ and if the model prediction is $\hat{\epsilon}_{\theta}(x_{t}, t)$ then we can write
+\begin{align*}
+    x_{t-1} &= \mu_{\theta}(x_{t}, t) + \sigma_{t}\epsilon \\
+    &= \frac{1}{\sqrt{\alpha_{t}}}\left(x_{t} - \frac{1 - \alpha_{t}}{\sqrt{1 - \bar{\alpha}_{t}}}\hat{\epsilon}_{\theta}(x_{t}, t)\right) + \sigma_{t}\epsilon \\
+    &= \frac{1}{\sqrt{\alpha_{t}}}\left(x_{t} - \frac{1-\alpha_{t}}{\sqrt{1 - \bar{\alpha}_{t}}}\hat{\epsilon}_{\theta}(x_{t}, t)\right) + \frac{(1 - \alpha_{t})(1 - \bar{\alpha}_{t-1})}{1 - \bar{\alpha}_{t}}\epsilon
+\end{align*}
+that is we are sampling $x_{t-1} \sim p_{\theta}(x_{t-1}|x_{t}) \sim \mathcal{N}(x_{t-1}; \mu_{\theta}(x_{t},t), \sigma_{t}^{2}I)$. At time $t = 1$, we usually output $\mu_{\theta}(x_{1},1)$ as our prediction and don't sample from any distribution. A point to observe is that even though we are training the model using $L_{simple}$ where there are no weights to each term, while sampling we are using $\sigma_{t}$ that we derived above.
+\end{document}
+ 

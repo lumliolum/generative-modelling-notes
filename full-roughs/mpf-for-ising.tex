@@ -1,0 +1,103 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{MPF for Ising Model}
+\author{...}
+\date{9 December 2025}
+
+\begin{document}
+\maketitle
+Let $x \in \{0, 1\}^{d}$ and the probability distribution is given by
+\begin{align*}
+    p(x; J) = \frac{e^{-x^{T}Jx}}{Z}
+\end{align*}
+where $Z$ is normalization constant and $J \in \mathbb{R}^{d \times d}$ is coupling matrix which is also symmetric. For training MPF, we need to data sampled from this distribution.
+\section{Conditional Distribution for Gibbs}
+To get the training data, we will use gibbs sampling and for that we need to find conditional distribution. Suppose $x \in \{0, 1\}^{d}$, then for any $1 \leq i \leq d$, we denote $x^{-i} \in \{0, 1\}^{d-1}$ as $x^{-i} = [x_{1},\dots,x_{i-1},x_{i+1},\dots,x_{d}]^{T}$ that is $i$'th co-ordinate removed from $x$. So we are interested to find $p(x_{i}|x^{-i})$. Then we haves
+\begin{align*}
+    p(x_{i}=1|x^{-i}) &= \frac{p(x_{i}=1,x^{-i})}{p(x^{-i})} \\
+    &= \frac{p(x_{i}=1,x^{-i})}{p(x_{i}=0, x^{-i}) + p(x_{i}=1, x^{-i})} \\
+    &= \frac{1}{1 + \frac{p(x_{i}=0, x^{-i})}{p(x_{i}=1,x^{-i})}}
+\end{align*}
+Suppose we denote $(x_{i}=1,x^{-i})$ as $x_{1}$ and $(x_{i}=0,x^{-i})$ as $x_{0}$ then we are interested to calculate $x_{1}^{T}Jx_{1} - x_{0}^{T}Jx_{0}$ which is
+\begin{align*}
+    x_{1}^{T}Jx_{1} - x_{0}^{T}Jx_{0} &= x_{1}^{T}Jx_{1} - x_{0}^{T}Jx_{1} + x_{0}^{T}Jx_{1}  - x_{0}^{T}Jx_{0} \\
+    &= (x_{1}-x_{0})^{T}Jx_{1} + x_{0}^{T}J(x_{1} - x_{0}) \\
+    &= (x_{1} - x_{0})^{T}Jx_{1} + (x_{1}-x_{0})^{T}Jx_{0} \\
+    &= (x_{1}-x_{0})^{T}J(x_{1} + x_{0})
+\end{align*}
+Now $x_{1} - x_{0} = e_{i}$ and $(x_{1}-x_{0})^{T}J$ will give me $i$'th row of $J$ implying
+\begin{align*}
+    x_{1}^{T}Jx_{1} - x_{0}^{T}Jx_{0} = 2\left(\sum_{j=1, j \neq i}^{d}J_{ji}x_{j}\right) + J_{ii}
+\end{align*}
+So we have
+\begin{align*}
+    p(x_{i}=1|x^{-i}) &= \frac{1}{1 + e^{2\left(\sum_{j=1, j\neq i}^{d}J_{ji}x_{j}\right) + J_{ii}}}
+\end{align*}
+\section{Objective function}
+This is taken from \href{https://github.com/Sohl-Dickstein/Minimum-Probability-Flow-Learning/blob/master/MPF_ising/MPF_Ising_objective.pdf}{here}. From the paper, the objective function we have is
+\begin{align*}
+    K(J) = \frac{\epsilon}{m}\sum_{x \in D}\sum_{x' \notin D} g(x, x')e^{\frac{1}{2}(x^{T}Jx  - x'^{T}Jx')}
+\end{align*}
+where $D = \{x_{1},\dots,x_{m}\}$ is the dataset. The summation is $x' \notin D$ denotes sum over states $x'$ that are not present in $D$. Observe that as we have binary vector of dimension $d$, the size of state space will be $2^{d}$. We will now an approximation to the objective function and the idea is as follows
+\begin{quote}
+    The size of dataset $D$ is usually lot smaller than size of state space $S$. Due to this the above summation can be replaced as summation over $S$.
+\end{quote}
+So we have
+\begin{align*}
+    K(J) \approx \frac{\epsilon}{m}\sum_{x \in D}\sum_{x' \in S} g(x, x')e^{\frac{1}{2}(x^{T}Jx  - x'^{T}Jx')}
+\end{align*}
+We don't need to do full summation over state space because $g(x, x')$ will be $0$ for most of $x'$.
+\subsection{Single bit Flips}
+In this we will assign $g$ to $1$ when $x$ and $x'$ differs by $1$ bit that is $g(x, x') = 1$ if $\sum_{i=1}^{d}\abs{x_{i} - x_{i}'} = 1$. Now the question is for a given $x$, how many $x'$ exist such that $g(x, x') = 1$ ? There will be $d$ $x'$ that is bit flip at each dimension. Suppose at $i$'th dimension we have $x_{i}$, then bit flip is given by $1-x_{i}$ which can be written as $x_{i} + (1 - 2x_{i})$. So we can write the bit flip function as 
+\begin{align*}
+    d(x, n) \in \{-1, 0, 1\}^{d}, d(x, n)_{i} = \left\{\begin{array}{lr}
+         0 & \text{if } i \neq n\\
+         1 - 2x_{i} &  i = n
+    \end{array}\right\}
+\end{align*}
+Then we can write the objective function as
+\begin{align*}
+    K(J) &= \frac{\epsilon}{m}\sum_{x \in D}\sum_{n=1}^{d} e^{\frac{1}{2}\left(x^{T}Jx  - (x + d(x, n))^{T}J(x + d(x, n))\right)} \\
+    &= \frac{\epsilon}{m}\sum_{x \in D}\sum_{n=1}^{d} e^{-\frac{1}{2}\left(2x^{T}Jd(x, n) + d(x,n)^{T}Jd(x, n)\right)}
+\end{align*}
+Now $d(x, n)$ is $0$ everywhere expect dimension $n$. So we have $d(x, n)^{T}Jd(x, n) = J_{nn}(1-2x_{i})^{2} = J_{nn}$. Similarly we have
+\begin{align*}
+    x^{T}Jd(x, n) = (1-2x_{n})\sum_{i=1}^{d}J_{in}x_{i}
+\end{align*}
+Putting it back we have
+\begin{align*}
+    K(J) &= \frac{\epsilon}{m}\sum_{x \in D}\sum_{n=1}^{d} e^{-\frac{1}{2}\left((1-2x_{n})\sum_{i=1}^{d}J_{in}x_{i} + J_{nn}\right)} \\
+    &= \frac{\epsilon}{m} \sum_{x \in D}\sum_{n=1}^{d}\exp\left(-\frac{1}{2}\left((1-2x_{n})\sum_{i=1}^{d}J_{in}x_{i} + J_{nn}\right)\right)
+\end{align*}
+\end{document}

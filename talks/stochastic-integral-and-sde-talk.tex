@@ -1,0 +1,65 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{amsthm}
+
+\doublespacing
+% https://tex.stackexchange.com/questions/193964/how-to-increase-the-width-of-the-page-used-by-my-text
+% \setlength{\oddsidsemargin}{2pt}
+% \setlength{\textwidth}{430pt}%
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+\providecommand*{\lemmaautorefname}{Lemma}
+\providecommand*{\remarkautorefname}{Remark}
+
+\title{Stochastic Integrals and SDE's}
+\author{...}
+\date{18 September 2025}
+
+\begin{document}
+\maketitle
+In the following order, I may explain
+\begin{enumerate}
+    \item Definition of Stochastic Process
+    \begin{enumerate}
+        \item give different views of random process.
+        \item give the definition of mean function, autocorrelation function and covariance function.
+        \item give the $n$'th order CDF.
+        \item give the definition in increment in stochastic process.
+    \end{enumerate}
+    \item Brownian Motion. Some properties of brownian motion which are scaling law.
+    \item Introduce the toy problem of stock sale, give the black-scholes model and motivate the discrete stochastic integral.
+    \item Give an intuitive explanation of why brownian motion is not differentiable along paths. So we can't interpret discrete stochastic integral as reimann integral. Cover the following cases
+    \begin{enumerate}
+        \item Nonrandom step function.
+        \item non-anticipating random step function.
+        \item Any non-anticipating step function.
+    \end{enumerate}
+    Discuss the properties of ito integrals. (linearity, expectation, variance, product property)
+    \item Ito's lemma or Ito's formulae
+\end{enumerate}
+\end{document}

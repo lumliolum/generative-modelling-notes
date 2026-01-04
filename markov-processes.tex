@@ -1,0 +1,232 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+
+\doublespacing
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{MARKOV PROCESSES}
+\author{...}
+\date{25 July 2025}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+Unless otherwise mentioned, the state space for our markov chain is non negative integers $\mathbb{Z}_{\geq0} = \{0,1,2,\dots\}$ or some subset of $\mathbb{Z}_{\geq 0}$. We will denote our state space by $\mathcal{S}$, markov chain by $(X_{t}: t \geq 0)$ and assume that markov chain is time homogeneous
+\section{Discrete time}
+In this case, the markov chain will be denoted by $(X_{n}: n \in \mathbb{Z}_{\geq 0})$. If we denote 
+\begin{align*}
+    P^{n}_{ij} = Pr(X_{n} = j | X_{0}=i)
+\end{align*}
+where $n \geq 0$ and $P^{n}_{ij}$ denotes the probability that chain is at state $j$ in time $t$ if it is in state $i$ at time $0$. Consider
+\begin{align*}
+    P^{n+m}_{ij} &= Pr(X_{n+m} = j | X_{0} = i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{n+m} = j, X_{n} = k | X_{0} = i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{n} = k | X_{0} = i) Pr(X_{n+m} = j | X_{n} = k) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{n} = k | X_{0} = i)Pr(X_{m} = j | X_{0} = k) \\
+    &= \sum_{k \in \mathcal{S}} P^{n}_{ik}P^{m}_{kj}
+\end{align*}
+If we denote all the probabilities in matrix form as follows
+\begin{align*}
+    P^{(n)} = \{P^{n}_{ij}\}
+\end{align*}
+then above equation in matrix form will be
+\begin{align*}
+    P^{(n+m)} = P^{(n)}P^{(m)}
+\end{align*}
+Similarly we can condition of $X_{m}$ that is
+\begin{align*}
+    P_{ij}^{n+m} &= Pr(X_{n+m} = j | X_{0} = i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{n+m} = j, X_{m} = k | X_{0} = i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{m} = k | X_{0} = i) Pr(X_{n+m} = j | X_{m} = k) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{m} = k | X_{0} = i)Pr(X_{n} = j | X_{0} = k) \\
+    &= \sum_{k \in \mathcal{S}} P^{m}_{ik}P^{n}_{kj}
+\end{align*}
+In matrix form, it will be
+\begin{align*}
+    P^{(n+m)} = P^{(m)}P^{(n)}
+\end{align*}
+The above equations (matrix ones, or the ones that involved summation) are called as kolmogorov-chapman equations.
+\section{Continuous Time}
+Here the things are not easy and we denote the transition probability as
+\begin{align*}
+    P_{ij}(t) = Pr(X_{t} = j | X_{0} = i)
+\end{align*}
+Following the same argument as in the case of discrete version, we get (the below is true for $0 < t' < t$)
+\begin{align*}
+    P_{ij}(t) = Pr(X_{t}=j|X_{0}=i) &= \sum_{k \in \mathcal{S}} Pr(X_{t}=j,X_{t'}=k|X_{0}=i) \\
+    &= \sum_{k \in \mathcal{S}}Pr(X_{t'}=k|X_{0}=i)Pr(X_{t}=j|X_{t'}=k) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{t'}=k|X_{0}=i)Pr(X_{t-t'}=j|X_{0}=k) \\
+    &= \sum_{k \in \mathcal{S}}P_{ik}(t')P_{kj}(t-t')
+\end{align*}
+This is something that we can't use to solve. To simplify this assume if $i \neq j$ and $h$ to be small then
+\begin{align*}
+    P_{ij}(t+h) = q_{ij}h + o(h)
+\end{align*}
+where $q_{ij}  > 0$ denotes the transition rate from state $i$ to state $j$. Observe that I am assuming that transition rate doesn't depend on time $t$. One can define as follow also
+\begin{align*}
+    P_{ij}(t+h) = q_{ij}(t)h
+\end{align*}
+but as of now, we will just assume that transition rates doesn't depend on $t$. This kind of processes are called as continuous time markov jump processes. So using the assumption above, we will derive what are called forward and backward equations.
+\subsection{Forward Equation}
+Consider
+\begin{align*}
+    P_{ij}(t+h) &= Pr(X_{t+h} = j | X_{0} = i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{t+h} = j, X_{t} = k | X_{0} = i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{t}=k|X_{0}=i)Pr(X_{t+h}=j|X_{t}=k) \\
+    &= \sum_{k \in \mathcal{S}}P_{ik}(t)Pr(X_{t+h}=j|X_{t}=k) \\
+    &= \left(\sum_{k \in \mathcal{S}, k \neq j}P_{ik}(t)Pr(X_{t+h}=j|X_{t}=k)\right) + P_{ij}(t)Pr(X_{t+h}=j|X_{t}=j)
+\end{align*}
+We know that
+\begin{align*}
+    \sum_{l \in \mathcal{S}} Pr(X_{t+h}=l|X_{t}=j) = 1 \\
+    \implies Pr(X_{t+h}=j|X_{t}=j) = 1-\sum_{l \in \mathcal{S}, l \neq j}Pr(X_{t+h}=l|X_{t}=j)
+\end{align*}
+Putting it back we have
+\begin{align*}
+    P_{ij}(t+h) &= \left(\sum_{k \in \mathcal{S}, k \neq j}P_{ik}(t)Pr(X_{t+h}=j|X_{t}=k)\right) + P_{ij}(t)\left(1-\sum_{l \in \mathcal{S}, l \neq j}Pr(X_{t+h}=l|X_{t}=j)\right) \\
+    &= P_{ij}(t) + \left(\sum_{k \in \mathcal{S}, k \neq j}P_{ik}(t)Pr(X_{t+h}=j|X_{t}=k)\right) - \left(\sum_{l \in \mathcal{S}, l \neq j}P_{ij}(t)Pr(X_{t+h}=l|X_{t}=j)\right)
+\end{align*}
+Observe that index $l$ can be replaced by $k$. Rearranging and dividing by $h$ we get
+\begin{align*}
+    \frac{P_{ij}(t+h) - P_{ij}(t)}{h} = \sum_{k \in \mathcal{S}, k \neq j} \left(P_{ik}(t)\frac{Pr(X_{t+h}=j|X_{t}=k)}{h} - P_{ij}(t)\frac{Pr(X_{t+h}=k|X_{t}=j)}{h}\right)
+\end{align*}
+Taking the limit as $h \rightarrow 0$ we get
+\begin{align*}
+    \lim_{h \rightarrow 0} \frac{P_{ij}(t+h) - P_{ij}(t)}{h} = \lim_{h \rightarrow 0} \sum_{k \in \mathcal{S}, k \neq j} \left(P_{ik}(t)\frac{Pr(X_{t+h}=j|X_{t}=k)}{h} - P_{ij}(t)\frac{Pr(X_{t+h}=k|X_{t}=j)}{h}\right)
+\end{align*}
+For now assume that limit and sum can be interchanged (big assumption !!), then we get
+\begin{align*}
+    P'_{ij}(t) = \sum_{k \in \mathcal{S}, k \neq j}(P_{ik}(t)q_{kj} - P_{ij}(t)q_{jk})
+\end{align*}
+This equation is known as kolmogorov forward equation. The first term ($P_{ik}(t)q_{kj}$) says that in time $t$, go to state $k$ ($\neq j$) and from there rate to $j$ will be $P_{ik}(t)q_{kj}$. This represents the in-flow towards state $j$. The second term says that go to state $j$ (destination) at time $t$ and the rate from state $j$ to any state $k$ will be $P_{ij}(t)q_{jk}$ and this represents the outward flow from state $j$. \\
+\subsection{Backward Equation}
+Now let's do the derivation differently, so consider
+\begin{align*}
+    P_{ij}(t+h) &= Pr(X_{t+h}=j|X_{0}=i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{t+h}=j,X_{h}=k|X_{0}=i) \\
+    &= \sum_{k \in \mathcal{S}} Pr(X_{h}=k|X_{0}=i)Pr(X_{t+h}=j|X_{h}=k) \\
+    &= \sum_{k \in \mathcal{S}}Pr(X_{h}=k|X_{0}=i)Pr(X_{t}=j|X_{0}=k) \\
+    &= \left(\sum_{k \in \mathcal{S}, k \neq i}Pr(X_{h}=k|X_{0}=i)Pr(X_{t}=j|X_{0}=k)\right) + Pr(X_{h}=i|X_{0}=i)Pr(X_{t}=j|X_{0}=i) \\
+    &= \left(\sum_{k \in \mathcal{S}, k \neq i}Pr(X_{h}=k|X_{0}=i)P_{kj}(t)\right) + Pr(X_{h}=i|X_{0}=i)P_{ij}(t)
+\end{align*}
+We know
+\begin{align*}
+    \sum_{l \in \mathcal{S}} Pr(X_{h}=l|X_{0}=i) = 1 \\
+    \implies Pr(X_{h}=i|X_{0}=i) = 1 - \sum_{l \in \mathcal{S}, l \neq i}Pr(X_{h}=l|X_{0}=i)
+\end{align*}
+Putting it back we have
+\begin{align*}
+    P_{ij}(t+h) = \left(\sum_{k \in \mathcal{S}, k \neq i}Pr(X_{h}=k|X_{0}=i)P_{kj}(t)\right) + \left(1 - \sum_{l \in \mathcal{S}, l \neq i}Pr(X_{h} = l | X_{0} = i)\right)P_{ij}(t)
+\end{align*}
+Rearranging, we get
+\begin{align*}
+    \frac{P_{ij}(t+h) - P_{ij}(t)}{h} &= \sum_{k \in \mathcal{S}, k \neq i}\frac{Pr(X_{h}=k|X_{0}=i)}{h}P_{kj}(t) - \sum_{l \in \mathcal{S}, l \neq i}\frac{Pr(X_{h}=l|X_{0}=i)}{h}P_{ij}(t) \\
+    &= \sum_{k \in \mathcal{S}, k \neq i}\left(\frac{Pr(X_{h}=k|X_{0}=i)}{h}P_{kj}(t)- \frac{Pr(X_{h}=k|X_{0}=i)}{h}P_{ij}(t)\right)
+\end{align*}
+Taking the limit and assuming that sum and limit can be interchanged (big assumption !!) we get
+\begin{align*}
+    P'_{ij}(t) = \sum_{k \in \mathcal{S}, k \neq i}q_{ik}P_{kj}(t) - q_{ik}P_{ij}(t)
+\end{align*}
+This equation is known as kolmogorov backward equation.
+\subsection{Forward and Backward Equations in Matrix Form}
+As per our notation, we have defined $P_{ij}(t) = Pr(X_{t}=j|X_{0}=i)$. We can define this quantity for each $i,j$ and we get a matrix
+\begin{align*}
+    P(t) = \{P_{ij}(t)\}
+\end{align*}
+So the matrix $P(t)$ is stochastic matrix that is each row sums to $1$. Consider the forward equation once again
+\begin{align*}
+    P'_{ij}(t) &= \sum_{k \in \mathcal{S}, k \neq j}(P_{ik}(t)q_{kj} - P_{ij}(t)q_{jk}) \\
+    &= \sum_{k \in \mathcal{S}, k \neq j}P_{ik}(t)q_{kj} + P_{ij}(t)\sum_{k \in \mathcal{S}, k \neq j}-q_{jk}
+\end{align*}
+Now if we define $q_{jj} = \sum_{k \in \mathcal{S}, k \neq j}-q_{jk}$, then we can write the above equation as
+\begin{align*}
+    P'_{ij}(t) = \sum_{k \in \mathcal{S}} P_{ik}(t)q_{kj}
+\end{align*}
+which in the matrix form will be
+\begin{align*}
+    P'(t) = P(t)Q
+\end{align*}
+where $P'(t)$ is matrix of all derivatives that is $P'(t) = \{P'_{ij}\}$ and matrix $Q$ is defined as
+\begin{align*}
+    Q_{ij} = \left\{\begin{array}{cc}
+        q_{ij} &  \text{if } i \neq j\\
+        -\sum_{k \in \mathcal{S}} q_{ik} & \text{otherwise} 
+    \end{array}\right\}
+\end{align*}
+Matrix $Q$ is usually called as infinitesimal generator matrix of the markov process (observe that each row sum to $0$ in $Q$). Consider the backward equation
+\begin{align*}
+    P'_{ij}(t) &= \sum_{k \in \mathcal{S}, k \neq i}(q_{ik}P_{kj}(t) - q_{ik}P_{ij}(t)) \\
+    &= \sum_{k \in \mathcal{S}, k \neq i} q_{ik}P_{kj}(t) + P_{ij}(t)\sum_{k \in \mathcal{S}, k \neq i}-q_{ik}
+\end{align*}
+Using the same definition above we have
+\begin{align*}
+    P'_{ij}(t) = \sum_{k \in \mathcal{S}} q_{ik}P_{kj}(t)
+\end{align*}
+and matrix form will be
+\begin{align*}
+    P'(t) = QP(t)
+\end{align*}
+\subsection{Comments on interchanging limit and sum}
+In the above derivations, we have assumed that we can interchange limit and sum. For a countable state space (which is our case) for backward equations one can prove that limit and sum can be interchanged. \\
+Unfortunately, we cannot always justify the interchange of limit and sum in case of forward equations. Quoting from Stochastic Processes 2nd Edition, Sheldon Ross
+\begin{quote}
+    We cannot always justify the interchange of limit and summation and thus forward equations is not always valid. However, they do hold in most cases - including all birth and death processes and all finite state models.
+\end{quote}
+\subsection{How do we use the solutions ?}
+Suppose we found to a way to calculate the solution of forward or backward equation and let the solution be denoted by $P_{S}(t)$ (observe that solution will be a matrix) and suppose we are interested to calculate the following probability
+\begin{align*}
+    Pr(X_{t_{n+1}}=i_{n+1} | X_{t_{0}}=i_{0},\dots,X_{t_{n}}=i_{n})
+\end{align*}
+where $t_{0} \leq t_{1} \leq \dots \leq t_{n+1}$. Using the markov property we will have to calculate
+\begin{align*}
+    Pr(X_{t_{n+1}}=i_{n+1}|X_{t_{n}}=i_{n}) = Pr(X_{t_{n+1}-t_{n}}=i_{n+1}|X_{0}=i_{n}) = (P_{S}(t_{n+1}-t_{n}))_{i_{n}i_{n+1}}
+\end{align*}
+that is $i_{n}i_{n+1}$ entry of matrix $P_{S}(t_{n+1}-t_{n})$.
+\section{General form of forward and backward equations}
+In this section, we will see the general form of forward and backward equations. Let's define the following notation that is
+\begin{align*}
+    P_{ij}(s,t) = Pr(X_{t}=j|X_{s}=i)
+\end{align*}
+where $s < t$ and also assume that transition rates depend on $t$ that is
+\begin{align*}
+    \lim_{h \downarrow 0} \frac{Pr(X_{t+h}=j|X_{t}=i)}{h} = q_{ij}(t)
+\end{align*}
+Then starting with
+\begin{align*}
+    P_{ij}(s,t+h) = Pr(X_{t+h}=j|X_{s}=i) = \sum_{k}Pr(X_{t+h}=j, X_{t}=k|X_{s}=i)
+\end{align*}
+and following the same steps, we get the following forward equation
+\begin{align*}
+    \frac{\partial P_{ij}}{\partial t}(s,t) = \sum_{k \in \mathcal{S}, k \neq j} P_{ik}(s,t)q_{kj}(t) - P_{ij}(s,t)q_{jk}(t)
+\end{align*}
+Similarly for backward equation starting with
+\begin{align*}
+    P_{ij}(s, t) = Pr(X_{t}=j|X_{s}=i) = \sum_{k}Pr(X_{t}=j,X_{s+h}=k|X_{s}=i)
+\end{align*}
+and following similar steps we get the following backward equation (observe the negative sign)
+\begin{align*}
+    \frac{\partial P_{ij}}{\partial s}(s, t) = -\sum_{k \in \mathcal{S}, k \neq i} q_{ik}(s)P_{kj}(s,t) - P_{ij}(s,t)q_{ik}(s)
+\end{align*}
+\end{document}

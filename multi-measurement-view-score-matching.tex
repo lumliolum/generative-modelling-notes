@@ -1,0 +1,166 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Multimeasurement Generative models}
+\author{...}
+\date{1 December 2025}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+This document contains stuff from the following
+\begin{enumerate}[label=(\alph*)]
+    \item Chain of log concave markov chains by Saeed Saremi.
+    \item Multimeasurement generative models by Saeed Saremi, Rupesh Kumar Srivastava.
+    \item Talk by Francis Bach : \href{https://www.youtube.com/watch?v=Nu21mTCO9Ww}{here}.
+    \item Slides by Francis Bach (2023) : \href{https://www.di.ens.fr/~fbach/bach_diffusion_models_2023.pdf}{2023-slides}.
+    \item Latest Slides by Francis Bach : \href{https://www.irif.fr/_media/users/magniez/gdrim-proba2023-24/presentation_francisbach.pdf}{latest-slides}.
+\end{enumerate}
+\textbf{Note} : The first paper address the problem of sampling from "known" un-normalized density. It's different from the problem of what we consider usually in generative modeling (we don't even know the unnormalized density).
+\section{Motivation}
+Let's discuss denoising score matching thought process or idea. It all starts with our desire to sample from distribution $p(x)$ where $x \in \mathbb{R}^{d}$. Note that we don't have any idea of what $p(x)$ is (any formulae) but we only have $n$ \textit{i.i.d} samples $(x^{(1)},\dots,x^{(n)})$ drawn from $p(x)$ but we will worry about this later. \\
+There are different ways to sample, but the one we will discuss is by using langevin dynamics that is given by following SDE (assuming $X \sim p$)
+\begin{align*}
+    dX_{t} = \nabla \log p(X_{t})\text{d}t + \sqrt2 \textrm{d}B_{t}
+\end{align*}
+The stationary solution to Fokker Planck equation for this SDE will be $p$ itself. There are ways to motivate langevin dynamics and Fokker Planck (for example from optimization perspective in space of measures but we will leave with this remark). So to sample from $p$, we don't need $p$ but the score function $\nabla \log p(x)$. In score matching, what we do is learn the score function from the samples ($x_{1},\dots,x_{n}$). \\
+Before even going to question of "how to learn score" and what are the challenges we will face in learning, we will address the question of what will be the problems faced by langevin dynamics even if we have true score. To see this, suppose we assume a specific form of $p$ that is (this assumption is not that bad and lot of distributions have this form)
+\begin{align*}
+    p(x) = \frac{1}{Z}e^{-U(x)}
+\end{align*}
+In this case our score function will be $\nabla \log p(x) = -\nabla U(x)$ and our langevin dynamics will be
+\begin{align*}
+    dX_{t} = -\nabla U(X_{t}) \text{d}t + \sqrt2 \textrm{d}t
+\end{align*}
+So basically we are performing gradient descent on the function $U$. So the thing is langevin dynamics performs good (we can quantify "good" by convergence etc) when $U(x)$ is convex which is same as saying that distribution $p$ is log concave. Also, if there lot of holes in the space (regions where the probability is near to $0$), then langevin dynamics struggle to find the modes of distribution. Even though we assumed we have true score function, there are some challenges to solve. These challenges amplify if we deal with high dimensions.
+\subsection{Smoothing and Denoising as a way}
+In this, the ideology is to smooth $p(x)$. Instead of sampling from $p(x)$ what we will do is add noise to get $\tilde{x}$ and sample from it's distribution that is $q_{\sigma}(\tilde{x})$ where $\sigma$ denotes the noise of the distribution. Once we add noise, the gaps in the distribution are filled and sampling becomes somewhat easier. Once we sample from noisy distribution, to get the original sample we can do denoising. The following steps describe the procedure
+\begin{enumerate}
+    \item Get the noisy samples $(\tilde{x}^{(1)},\dots,\tilde{x}^{(n)})$.
+    \item Using the noisy samples - learn the score of perturbed distribution that is $\nabla \log q_{\sigma}(\tilde{x})$.
+    \item Using the score of perturbed distribution, sample $\tilde{x}$ (langevin dynamics).
+    \item Denoise $\tilde{x}$ to get $x$.
+\end{enumerate}
+The very important observation is that step - 2 and step - 4 are equivalent if the noise added is gaussian. That is if we learn score then it can be used to denoise or vice versa that is if we have denoiser then it can be used to get score. More formally, if we write
+\begin{align*}
+    \tilde{X} = X + Z
+\end{align*}
+where $Z \in \mathcal{N}(0, \sigma^{2}I)$. In this case, the Tweedie-Miyasawa formulae says that
+\begin{align*}
+    E[X|\tilde{X}] = \tilde{X} + \sigma^{2} \nabla \log q_{\sigma}(\tilde{X})
+\end{align*}
+$E[X|\tilde{X}]$ is MMSE denoiser and can be approximated with a neural network. So once we learn denoiser, we can perform step - 2 and step - 4. This methodology is called as \textbf{Walk Jump Sampling} introduced in Neural Empirical Bayes (\href{https://arxiv.org/pdf/1903.02334}{by Saremi (2019)}) paper. The \textbf{Walk} phase is basically step-3 and \textbf{Jump} phase is step-4. \\
+\textbf{Note} : We motivated that adding noise makes sampling easier, but another reason for adding noise is that our learning of (perturbed) score function also becomes easier. 
+\subsection{Issues and Tradeoff - 1}
+Let's discuss a tradeoff that is lurking. We discussed similar tradeoff in "score-matching" as well. \\
+If we use large $\sigma$, then walk phase will be good (because all empty spaces are filled) but jump phase will not be good (denoiser performance is bad if noise is higher). In contrast, if we use low $\sigma$, then walk phase will not be good. So in both cases, the samples that we want to generate are not good. In essence, we have to find a $\sigma$ so that this tradeoff is less. \\
+For small images, somehow we can get pass this tradeoff. I ran this approach on MNIST images and I'm getting good results (at least the samples that were generated looked good). According to talk given by francis bach, this approach doesn't work well for large size images like $256 \times 256$. So we have to do something and to counter this denoising score matching was proposed.
+\subsection{Denoising Score Matching}
+As discussed before, one way to get pass this tradeoff is by having multiple noise levels. The idea is as follows (for more details please visit score matching document where I have about denoising score matching)
+\begin{enumerate}
+    \item Have a schedule of multiple noise levels $\sigma_{1},\dots,\sigma_{N}$ such that noise levels increase gradually that is $\sigma_{1} \leq \dots \leq \sigma_{N}$.
+    \item Learn a denoiser for each noise level. This can be done using only one neural network. As we have denoiser at each noise level, we have access to score function for each $\sigma$.
+    \item Start with sampling from large sigma that is $\sigma_{N}$ (basically running langevin dynamics). Use the final point as initial point for $\sigma_{N-1}$ and continue this process. (This is called annealed langevin dynamics). 
+\end{enumerate}
+This approach works good but there are some issues (more in terms practical usage)
+\begin{enumerate}
+    \item One has to choose noise schedule.
+    \item While sampling, we run langevin dynamics at each noise level. In practice, we run unadjusted langevin dynamics (ULA) which is discretized version of langevin dynamics. In ULA, we need to tune the step size. So basically we have to tune step size for each noise level which is kind of pain.
+\end{enumerate}
+These issues raised because we have multiple noise levels. So one can ask is can we do something using only noise level ? (like \textbf{Walk Jump} sampling). Using this as starting point, there were two papers by Saeed Saremi et. al. addressing and giving a solution to this problem.
+\section{Multiple Measurements}
+The problem with single noise level is that if we use large sigma then our denoising performance (jump) will not be good. So the authors proposes that use large sigma and take multiple measurements at this noise level. The idea is that if we have multiple measurements at large noise level, the denoising performance can be improved. \\
+Formally, instead of sampling from $p(x)$, we sample from $p(y_{1},\dots,y_{m})$ where
+\begin{align*}
+    Y_{i} = X + Z_{i} \quad 1 \leq i \leq m, Z_{i} \sim \mathcal{N}(0, \sigma^{2}I)
+\end{align*}
+So the problem is mapped from sampling in $\mathbb{R}^{d}$ to $\mathbb{R}^{md}$ where we hope that $\mathbb{R}^{md}$ is very smooth. The idea is we go from $X$ to joint distribution of $(Y_{1},\dots,Y_{m})$. If somehow we sample from this joint, then we can go back to $X$ by denoiser. As we have $m$ measurements, the hope is that denoiser will perform better. Let's find the expression for joint density $p(y_{1},\dots,y_{m})$. By above,
+\begin{align*}
+    p(y_{i}|x) = \frac{1}{K}e^{-\frac{1}{2\sigma^{2}}\norm{y_{i} - x}^{2}}
+\end{align*}
+where $K$ is normalization constant. Also observe that given $X$, all $Y_{i}$'s are independent. So we have
+\begin{align*}
+    p(y_{1},\dots,y_{m}) &= \int p(y_{1},\dots,y_{m},x) \text{d}x \\
+    &= \int p(x)p(y_{1}|x)\dots p(y_{m}|x) \text{d}x \\
+    &= \int p(x) \frac{1}{K^{m}}e^{-\frac{1}{2\sigma^{2}}\sum_{i=1}^{m}\norm{y_{i} - x}^{2}}\text{d}x
+\end{align*}
+Applying $\log$ on both sides we have
+\begin{align*}
+    \log p(y_{1},\dots,y_{m}) = \log \int p(x) e^{-\frac{1}{2\sigma^{2}}\sum_{i=1}^{m}\norm{y_{i} - x}^{2}}\text{d}x - \underbrace{\log K^{m}}_{C}
+\end{align*}
+The term $e^{-\frac{1}{2\sigma^{2}}\sum_{i=1}^{m}\norm{y_{i} - x}^{2}}$ can be seen as distribution of $x$. Consider
+\begin{align*}
+    e^{-\frac{1}{2\sigma^{2}}\sum_{i=1}^{m}\norm{y_{i} - x}^{2}} &= e^{-\frac{1}{2\sigma^{2}}\left(m\norm{x}^{2} - 2\innerproduct{x}{\sum_{i=1}^{m}y_{i}} + \sum_{i=1}^{m}\norm{y_{i}}^{2}\right)} \\\
+    &= e^{-\frac{m}{2\sigma^{2}}\left(\norm{x}^{2} - 2\innerproduct{x}{\frac{1}{m}\sum_{i=1}^{m}y_{i}} + \frac{1}{m}\sum_{i=1}^{m}\norm{y_{i}}^{2}\right)} \\
+    &= e^{-\frac{m}{2\sigma^{2}}\left(\norm{x}^{2} - 2\innerproduct{x}{\bar{y}} + \frac{1}{m}\sum_{i=1}^{m}\norm{y_{i}}^{2} + \norm{\bar{y}}^{2} - \norm{\bar{y}}^{2}\right)} \\
+    &= e^{-\frac{m}{2\sigma^{2}}\norm{x - \bar{y}}^{2}}\underbrace{e^{\frac{m}{2\sigma^{2}}\left(\norm{\bar{y}}^{2} - \frac{1}{m}\sum_{i=1}^{m}\norm{y_{i}}^{2}\right)}}_{\text{Independent of $x$, so will come out of integral}}
+\end{align*}
+Putting it back we will have
+\begin{align*}
+    \log p(y_{1},\dots,y_{m}) &= \log \int p(x) e^{-\frac{m}{2\sigma^{2}}\norm{x - \bar{y}}^{2}}\text{d}x + \frac{m}{2\sigma^{2}}\left(\norm{\bar{y}}^{2} - \frac{1}{m}\sum_{i=1}^{m}\norm{y_{i}}^{2}\right) + C
+\end{align*}
+Following the same steps as Tweedie formulae we get the following
+\begin{align*}
+    \forall \: 1 \leq t \leq m : E[X|Y_{1},\dots,Y_{m}] = Y_{t} +  \sigma^{2} \nabla_{y_{t}}\log p(Y_{1},\dots,Y_{m})
+\end{align*}
+The gradient with respect to $y_{t}$ will be
+\begin{align*}
+    \nabla_{y_{t}} \log p(y_{1},\dots,y_{m}) = \nabla_{y_{t}}\left(\log \int p(x) e^{-\frac{m}{2\sigma^{2}}\norm{x - \bar{y}}^{2}}\text{d}x\right) + \frac{m}{2\sigma^{2}}\left(\frac{2}{m}\bar{y} - \frac{2}{m}y_{t}\right)
+\end{align*}
+The term $e^{-\frac{m}{2\sigma^{2}}\norm{x - \bar{y}}^{2}}$ is actually proportional to $p(\bar{y}|x)$. We can write $\bar{Y} = X + Z$ where $Z \sim \mathcal{N}(0, \frac{\sigma^{2}}{m}I)$.  This means $\bar{Y}|X \sim \mathcal{N}(X, \frac{\sigma^{2}}{m})$ that is
+\begin{align*}
+    p(\bar{y}|x) = \frac{1}{K'}e^{-\frac{m}{2\sigma^{2}}\norm{\bar{y} - x}^{2}}
+\end{align*}
+Putting it back
+\begin{align*}
+    \nabla_{y_{t}} \log p(y_{1},\dots,y_{m}) &= \nabla_{y_{t}}\left(\log \int p(x)p(\bar{y}|x)\text{d}x + \log K'\right) + \frac{m}{2\sigma^{2}}\left(\frac{2}{m}\bar{y} - \frac{2}{m}y_{t}\right) \\
+    &= \nabla_{y_{t}}\left(\log p(\bar{y}) + \log K'\right) + \frac{m}{2\sigma^{2}}\left(\frac{2}{m}\bar{y} - \frac{2}{m}y_{t}\right) \\
+    &= \frac{1}{m}\nabla_{\bar{y}}\log p(\bar{y}) + \frac{m}{2\sigma^{2}}\left(\frac{2}{m}\bar{y} - \frac{2}{m}y_{t}\right)
+\end{align*}
+Putting it back to our conditional expectation we have
+\begin{align*}
+    \forall \: 1 \leq t \leq m : E[X|Y_{1},\dots,Y_{m}] &= Y_{t} + \frac{\sigma^{2}}{m}\nabla_{\bar{y}}\log p(\bar{Y}) + \bar{Y} - Y_{t} \\
+    &= \bar{Y} + \frac{\sigma^{2}}{m}\nabla_{\bar{y}}\log p(\bar{Y})
+\end{align*}
+This is exactly tweedie formulae for single noise level $\frac{\sigma^{2}}{m}$. It also makes sense because mean is sufficient statistic for $X$. This term $\nabla_{\bar{y}}\log p(\bar{Y})$ can be looked as $\nabla \log q_{\frac{\sigma^{2}}{m}}(\bar{Y})$. So this is how our approach will look
+\begin{enumerate}
+    \item Train the denoiser at $\frac{\sigma^{2}}{m}$ noise level.
+    \item Sample $(y_{1},\dots,y_{m})$ from the joint distribution $p(y_{1},\dots,y_{m})$. Then to go back to $X$ by denoising $\bar{y}$.
+    \item Observe that denoising is happening at smaller noise level $\frac{\sigma^{2}}{m}$, so we can hope that this will work better.
+\end{enumerate}
+The above is kind of obvious and one may think why did we do all the derivations above. The biggest hole that we left in the above procedure is \textbf{how do we sample from the joint $p(y_{1},\dots,y_{m})$ ?} According to the talk given by bach, this is what he told
+\begin{quote}
+    It is hard to sample from joint $(y_{1},\dots,y_{m})$. It's at the same level as hard as we are sampling $y_{1}$ with less noise level.
+\end{quote}
+Authors proposed sequential sampling from the $(y_{1},\dots,y_{m})$ which we will discuss in next section.
+\subsection{Sequential Sampling}
+\end{document}

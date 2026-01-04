@@ -1,0 +1,242 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{geometry}
+% \usepackage{showframe}
+% \usepackage{exercise}
+
+\doublespacing
+% https://tex.stackexchange.com/questions/193964/how-to-increase-the-width-of-the-page-used-by-my-text
+% \setlength{\oddsidemargin}{2pt}
+% \setlength{\textwidth}{430pt}%
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{SCORE MATCHING}
+\author{}
+\date{9 August 2025}
+
+\begin{document}
+\maketitle
+\section{Implicit Score Matching Derivation}
+Let $x \in \mathbb{R}^{d}$, denote the score network $s_{\theta} : \mathbb{R}^{d} \rightarrow \mathbb{R}^{d}$. $p(x), \nabla_{x} \log p(x)$ denote the probability  density and score of the density. The loss function for score matching is
+\begin{align*}
+    L(\theta) = E_{x \sim p(x)}\left[\norm{s_{\theta}(x) - \nabla_{x} \log p(x)}^{2}\right]
+\end{align*}
+Expanding it, we will get
+\begin{align*}
+    L(\theta) &= E[\norm{s_{\theta}(x)}^{2}] + E[\norm{\nabla_{x} \log p(x)}^{2}] - 2E[s_{\theta}(x)^{T}\nabla_{x} \log p(x)]
+\end{align*}
+Consider the last term
+\begin{align*}
+    E[s_{\theta}(x)^{T}\nabla_{x}\log p(x)] &= \int \left(s_{\theta}(x)^{T}\nabla_{x}\log p(x)\right)p(x)\text{d}x \\
+    &= \int s_{\theta}(x)^{T}\nabla p(x) \text{d}x
+\end{align*}
+Now consider the function $h : \mathbb{R}^{d} \rightarrow \mathbb{R}^{d}$ as $h(x) = p(x)s_{\theta}(x)$ and it's derivative will be $d \times d$ matrix (jacobian in this case). The $ij$'th entry will be
+\begin{align*}
+    J^{h}_{ij} &= \frac{d}{dx_{j}}(p(x)s_{\theta}(x))_{i} \\
+    &= \frac{d}{dx_{j}}p(x)(s_{\theta}(x))_{i} \\
+    &= s_{\theta}(x)_{i}\frac{d}{dx_{j}}p(x) + p(x)\frac{d s_{\theta}(x)_{i}}{dx_{j}} \\
+    &= s_{\theta}(x)_{i}\nabla p(x)_{j} + p(x)J^{s}_{ij}(x)
+\end{align*}
+where $J^{s}(x)$ is the jacobian of $s$. So jacobian of $h$ will be
+\begin{align*}
+    J^{h} = s_{\theta}(x)\nabla p(x)^{T} + p(x)J^{s}(x)
+\end{align*}
+Applying trace on both sides, we get
+\begin{align*}
+    \tr(J^{h}) = \nabla p(x)^{T}s_{\theta}(x) + \tr(p(x)J^{s}(x))
+\end{align*}
+So we will have
+\begin{align*}
+    \int s_{\theta}(x)^{T}\nabla p(x) \text{d}x &= \int tr(J^{h})\text{d}x - \int \tr(p(x)J^{s}(x))\text{d}x \\
+    &= \int \sum_{i=1}^{d}\frac{d}{dx_{i}}h(x)_{i}\text{d}x - \int p(x)\tr(J^{s}(x))\text{d}x \\
+    &= \sum_{i=1}^{d}\int d h(x)_{i} - \int p(x)\tr(J^{s}(x))\text{d}x \\
+    &= \sum_{i=1}^{d} h(x)_{i} \Bigg|_{-\infty}^{\infty} - \int p(x)\tr(J^{s}(x))\text{d}x \\
+    &= \sum_{i=1}^{d} \left(\lim_{x \rightarrow \infty} p(x)s_{\theta}(x)_{i} - \lim_{x \rightarrow -\infty} p(x)s_{\theta}(x)_{i}\right) - \int p(x)\tr(J^{s}(x))\text{d}x
+\end{align*}
+We assume $\lim_{x \rightarrow \infty} p(x)s_{\theta}(x) = \lim_{x \rightarrow -\infty} p(x)s_{\theta}(x) = 0$ which is a reasonable assumption (because $p(x)$ goes to 0 at $\infty, -\infty$). So we get
+\begin{align*}
+    \int s_{\theta}^{T}\nabla p(x) \text{d}x = -\int p(x)\tr(J^{s}) \text{d}x = -E[\tr(J^{s}(x))]
+\end{align*}
+Putting it back, we have
+\begin{align*}
+    L(\theta) = E[\norm{s_{\theta}(x)}^{2}] + E[\norm{\nabla_{x} \log p(x)}^{2}] + 2E[\tr(J^{s}(x))]
+\end{align*}
+If we have $N$ data points $\{x_{1},\dots,x_{N}\}$ we have (we will ignore $E[\norm{\nabla_{x} \log p(x)}^{2}]$ as it doesn't depend on $\theta$)
+\begin{align*}
+    \bar{J}(\theta) = \frac{1}{N}\sum_{i=1}^{N} s_{\theta}(x_{i})^{T}s_{\theta}(x_{i}) + 2\tr(J^{s}(x_{i}))
+\end{align*}
+\section{Denoising Score Matching}
+In this section, we try to do score matching on noisy data. Let's denote the distribution of data $x$ as $p(x)$ and the conditional density of noisy data as $p_{\sigma}(\tilde{x}|x)$ and unconditional density of noisy data as $p_{\sigma}(\tilde{x})$ where $\sigma$ denotes the variance of noise (so densities are parameterized by $\sigma$). We can write joint distribution of noisy data and normal data
+\begin{align*}
+    p_{\sigma}(x, \tilde{x}) = p(x)p_{\sigma}(\tilde{x}|x)
+\end{align*}
+and unconditional density of noisy data
+\begin{align*}
+    p_{\sigma}(\tilde{x}) = \int p_{\sigma}(x, \tilde{x})\text{d}x
+\end{align*}
+Now let's do the score matching on noisy data, which will give the following objective
+\begin{align*}
+    L_{ESM\sigma}(\theta) = E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{s_{\theta}(\tilde{x}) - \nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right]
+\end{align*}
+So we are interested in the following term
+\begin{align*}
+    E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}[s_{\theta}(\tilde{x})^{T}\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})] = \int p_{\sigma}(\tilde{x})\left(s_{\theta}(\tilde{x})^{T}\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})\right)\text{d}\tilde{x} &= \int s_{\theta}(\tilde{x})^{T}\nabla_{\tilde{x}}p_{\sigma}(\tilde{x})\text{d}\tilde{x} \\
+    &= \sum_{i=1}^{d}\int s_{\theta}(\tilde{x})_{i}\frac{\partial}{\partial \tilde{x}_{i}}p_{\sigma}(\tilde{x})\text{d}\tilde{x}
+\end{align*}
+Let's consider
+\begin{align*}
+    \frac{\partial}{\partial \tilde{x}_{i}}p_{\sigma}(\tilde{x}) = \frac{\partial}{\partial \tilde{x}_{i}}\int p_{\sigma}(x, \tilde{x})\text{d}x
+\end{align*}
+Assume that we can use leibniz rule and take the derivative inside the integral, we get
+\begin{align*}
+    \frac{\partial}{\partial \tilde{x}_{i}}p_{\sigma}(\tilde{x}) = \int \frac{\partial}{\partial \tilde{x}_{i}}p_{\sigma}(x, \tilde{x})\text{d}x = \int p(x)\frac{\partial p_{\sigma}(\tilde{x}|x)}{\partial \tilde{x}_{i}}\text{d}x
+\end{align*}
+Putting it back we have
+\begin{align*}
+    \int s_{\theta}(\tilde{x})^{T}\nabla_{\tilde{x}}p_{\sigma}(\tilde{x})\text{d}\tilde{x} &= \sum_{i=1}^{d} \int \int p(x) s_{\theta}(\tilde{x})_{i}\frac{\partial p_{\sigma}(\tilde{x}|x)}{\partial \tilde{x}_{i}} \text{d}\tilde{x}\text{d}x \\
+    &= \sum_{i=1}^{d}\int \int p(x)p_{\sigma}(\tilde{x}|x) s_{\theta}(\tilde{x})_{i}\frac{\partial \log p_{\sigma}(\tilde{x}|x)}{\partial \tilde{x}_{i}} \text{d}\tilde{x}\text{d}x \\
+    &= \sum_{i=1}^{d} E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[s_{\theta}(\tilde{x})_{i}\frac{\partial \log p_{\sigma}(\tilde{x}|x)}{\partial \tilde{x}_{i}}\right] \\
+    &= E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[s_{\theta}(x)^{T}\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)\right]
+\end{align*}
+So we have
+\begin{align*}
+    L_{ESM\sigma}(\theta) &= E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{s_{\theta}(\tilde{x}) - \nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right] \\
+    &= E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{s_{\theta}(\tilde{x})}^{2}\right] + E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right] - 2E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[s_{\theta}(\tilde{x})^{T}\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})\right] \\
+    &= E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{s_{\theta}(\tilde{x})}^{2}\right] + E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right] - 2E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[s_{\theta}(x)^{T}\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)\right]
+\end{align*}
+where the last step is because of above derivation. Observe that the term $E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{s_{\theta}(\tilde{x})}^{2}\right]$ can be written as $E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{s_{\theta}(\tilde{x})}^{2}\right]$. \\
+Adding and subtracting the term $E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)}^{2}\right]$ we get
+\begin{align*}
+    L_{ESM\sigma}(\theta) &= E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{s_{\theta}(\tilde{x})}^{2}\right] - 2E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[s_{\theta}(x)^{T}\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)\right] + E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)}^{2}\right] \\
+    &+ \left(E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right] - E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)}^{2}\right]\right) \\
+    &= E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{s_{\theta}(\tilde{x}) - \nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x}|x)}^{2}\right] + \left(E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right] - E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)}^{2}\right]\right)
+\end{align*}
+We define denoising score matching as
+\begin{align*}
+    L_{DSM\sigma}(\theta) = E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{s_{\theta}(\tilde{x}) - \nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x}|x)}^{2}\right]
+\end{align*}
+So the relation between these two is
+\begin{align*}
+    L_{ESM\sigma}(\theta) = L_{DSM\sigma}(\theta) + \left(E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right] - E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)}^{2}\right]\right)
+\end{align*}
+Note that the term in the brackets is independent of $\theta$ which means that $L_{ESM\sigma}, L_{DSM\sigma}$ both are same when we try to optimize with respect to $\theta$. So the idea is that if we are trying to estimate the score of noisy data ($\nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x})$ then it is equivalent to learn the score of conditional density $\nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x}|x)$. The content of this section is taken from the paper by P Vincent.
+\section{Noise Conditioned Score Networks}
+The score matching can be done easily if we perturb data. One advantage of perturbation is that score estimation will be easier in low density regions. Once we estimate score correctly in low density regions, langevin dynamics is more accurate. But if we perturb our data, we are basically learning score of perturbed data and not the original data. \\
+There is some sort of tension here that is we should add less noise, so the score we are learning is close to score of original data but if we add less noise then we estimation of score in low density regions becomes difficult. Because of this people have proposed noise conditioned score networks where basically the idea is perturb the data with different noise levels. \\
+Choose $N$ noise levels $\{\sigma_{i}\}_{i=1}^{N}$ such that $\sigma_{1}$ is large enough and $\sigma_{L}$ is small enough. The idea is to learn the score of the perturbed data that is we want to learn the score $\nabla \log p_{\sigma_{i}}(x)$ for all $\sigma_{i}$. To do this we will parameter it with single network $s_{\theta}$ that takes two inputs : $x$ and $\sigma_{i}$ and because of this we will represent it as $s_{\theta}(x, \sigma)$. As we want to score matching for each $\sigma_{i}$, we will define the loss as
+\begin{align*}
+    L = \sum_{i=1}^{N} \lambda_{i}E_{\tilde{x} \sim p_{\sigma_{i}}(\tilde{x})}\left[\norm{s_{\theta}(\tilde{x}, \sigma_{i}) - \nabla_{\tilde{x}}\log p_{\sigma_{i}}(\tilde{x})}^{2}\right]
+\end{align*}
+where $\lambda_{i}$ is weighting factor for each noise level. The above formulation is written as explicit score matching and using the derivation in section 2 we can write the objective as denoising score matching. The loss will be
+\begin{align*}
+    L  = \sum_{i=1}^{N}\lambda_{i}E_{(x, \tilde{x}) \sim p_{\sigma_{i}}(x, \tilde{x})}\left[\norm{s_{\theta}(\tilde{x}, \sigma_{i}) - \nabla_{\tilde{x}}\log p_{\sigma_{i}}(\tilde{x}|x)}^{2}\right]
+\end{align*}
+Assuming that $s_{\theta}$ has enough capacity and in that case we can say that $s_{\theta}(\tilde{x}, \sigma_{i}) = \nabla_{\tilde{x}} \log p_{\sigma_{i}}(\tilde{x})$
+Authors use the gaussian perturbation that is given the initial image $x$ we define the perturbation for each $i$ as follows
+\begin{align*}
+    \tilde{x} = x + \sigma_{i}\epsilon_{i}
+\end{align*}
+where $\epsilon_{i} \sim \mathcal{N}(0, I)$. With this information, we can write
+\begin{align*}
+    p_{\sigma_{i}}(\tilde{x}|x) = \mathcal{N}(x, \sigma_{i}^{2}I)
+\end{align*}
+and from this we have the conditional score as
+\begin{align*}
+    \nabla_{\tilde{x}} \log p_{\sigma_{i}}(\tilde{x}|x) = -\frac{1}{\sigma_{i}^{2}}(\tilde{x} - x) = -\frac{\epsilon_{i}}{\sigma_{i}}
+\end{align*}
+With this our score matching loss will be
+\begin{align*}
+    L = \sum_{i=1}^{N}\lambda_{i}E_{x \sim p_{data}, \tilde{x} \sim \mathcal{N}(x, \sigma_{i}^{2}I)}\left[\norm{s_{\theta}(\tilde{x}, \sigma_{i}) + \frac{\tilde{x} - x}{\sigma_{i}^{2}}}^{2}\right]
+\end{align*}
+and we can also write this different way that is
+\begin{align*}
+    L = \sum_{i=1}^{N}\lambda_{i}E_{x \sim p_{data}, \epsilon \sim \mathcal{N}(0, I)}\left[\norm{s_{\theta}(x+\sigma_{i}\epsilon, \sigma_{i}) + \frac{\epsilon}{\sigma_{i}}}^{2}\right]
+\end{align*}
+Also authors chose $\lambda_{i} = \sigma_{i}^{2}$ which is proportional to variance of the conditional distribution $\tilde{x}|x$. Another way to see is that 
+\begin{align*}
+    \lambda_{i}E[\norm{\nabla_{\tilde{x}} \log p_{\sigma_{i}}(\tilde{x}|x)}^{2}] \propto 1
+\end{align*}
+This is because $\nabla_{\tilde{x}} \log p_{\sigma_{i}}(\tilde{x}|x) = -\frac{\epsilon}{\sigma_{i}}$ where $\epsilon \in \mathcal{N}(0, I)$. This means that $\norm{\nabla_{\tilde{x}} \log p_{\sigma_{i}}(\tilde{x}|x)}^{2} = \frac{1}{\sigma_{i}^{2}}\norm{\epsilon}^{2}$ and it's expectation will be
+\begin{align*}
+    E[\norm{\nabla_{\tilde{x}} \log p_{\sigma_{i}}(\tilde{x}|x)}^{2}] &= \frac{1}{\sigma_{i}^{2}}E[\norm{\epsilon}^{2}] \\
+    &= \frac{1}{\sigma_{i}^{2}}E[\epsilon^{T}\epsilon] \\
+    &= \frac{1}{\sigma_{i}^{2}}d
+\end{align*}
+where $d$ is the dimension of the data.
+\subsection{Annealed Langevin dynamics for sampling}
+We basically use the langevin dynamics to sample which is given by
+\begin{align*}
+    x_{k+1} = x_{k} + \nabla \log p(x_{k})\delta + \sqrt{2\delta}\zeta_{k}
+\end{align*}
+where $\zeta_{k} \in \mathcal{N}(0, I)$. Now instead of the score of data, we use the learned score function $s_{\theta}$ to get
+\begin{align*}
+    x_{k+1} = x_{k} + s_{\theta}(x_{k},\sigma)\delta + \sqrt{2\delta}\zeta_{k}
+\end{align*}
+The question we need to address is: which $\sigma$ should we use? If we choose the smallest $\sigma$, our score estimates will be closer to the score of the unperturbed data distribution. However, if the initial point lies in a low-density region, using the score for the smallest $\sigma$ will be ineffective. To overcome this, \textbf{annealed Langevin dynamics} is proposed. \\
+The idea is to start with the score corresponding to the largest $\sigma$ and perform Langevin dynamics. The resulting points are then used as initial points for another round of Langevin dynamics, this time using the score for the second-largest $\sigma$. This process is repeated, gradually decreasing $\sigma$, until the smallest $\sigma$ is reached. \\
+The content is of this section is taken from paper by Y Song.
+\section{DSM - Another View}
+We started with the problem that we want to learn the score of probability distribution function $p(x)$ where $x \in \mathbb{R}^{n}$. To do this, we only have $m$ samples that are drawn from $p(x)$. \\
+To do this, implicit score matching was proposed which is just trying to solve the below problem
+\begin{align*}
+    \min_{f} E[\norm{f(x) - \nabla_{x}\log p(x)}^{2}]
+\end{align*}
+The issue was that it has $\nabla_{x}\log p(x)$ in the objective which we don't know. Using the ideas from the paper written by "Aapo Hyvarinen", somehow people removed $\nabla_{x} \log p(x)$ from the objective and that is called as Explicit Score Matching (ESM). The price to pay was to calculate the jacobian of $f$ (with respect to $x$) which is kind of tricky if $f$ is neural network. \\
+Let's shift the focus to another problem that is denoising. Suppose we added noise $\epsilon$ to $x$ to get $y$ that is
+\begin{align*}
+    y = x + \sigma\epsilon
+\end{align*}
+where $\epsilon \sim \mathcal{N}(0, I)$. Suddenly I am interested to find the score of $y$. One may ask why ?, and I may answer that if you do answer this question, then it will give you more insight on our original problem which is score matching for $x$. Then one can ponder why did you ask specific question in first place ? Did you had a hunch that solving it will give more insight on our original problem. The answer is "no" and I think this is what takes people years that is asking the right question and linking the answer to our original problem. Also for more thing I want to point is that I don't think people asked the question of "get the score of $y$". For illustration purpose I gave this argument. \\
+The score of $y$ will be
+\begin{align*}
+    \nabla_{y} \log p(y) &= \frac{1}{p(y)}\nabla_{y} p(y) \\
+    &= \frac{1}{p(y)} \nabla_{y} \left(\int p(y|x)p(x)\text{d}x\right) \\
+    &= \frac{1}{p(y)} \int p(x)\nabla_{y}p(y|x)\text{d}x \\
+    &= \frac{1}{p(y)}\int p(x) \nabla_{y}\left(\frac{1}{(2\pi)^{\frac{n}{2}}\sigma}e^{-\frac{1}{2\sigma^{2}}\norm{y - x}^{2}}\right) \text{d}x \\
+    &= \frac{1}{\sigma^{2}p(y)}\int p(x)p(y|x)(x-y) \text{d}x \\
+    &= \frac{1}{\sigma^{2}}\int p(x|y)(x-y) \text{d}x \\
+    &= \frac{1}{\sigma^{2}}\left(\int xp(x|y) \text{d}x - y\int p(x|y) \text{d}x \right) \\
+    &= \frac{1}{\sigma^{2}}\left(E[X|Y] - y\right)
+    \end{align*}
+This formulae according to my knowledge is called as tweedie's formulae. What is $E[X|Y] ?$. This is MMSE denoiser that takes $y$ (noisy data) and gives out $x$ (original data). So if we replace conditional expectation with a denoiser $D(y)$ (assuming that our denoiser represents conditional  expectation which doesn't happen at all in real life), then we get
+\begin{align*}
+    \nabla_{y} \log p(y) \approx \frac{1}{\sigma^{2}}(D(y) - y)
+\end{align*}
+If we see the term $D(y) - y$ which is same predicting the $-\sigma\epsilon$ that is score of noisy or perturbed distribution is proportional to negative of the noise added. This is exactly what we derived in section 3. Now if our noise scale is small then we can write
+\begin{align*}
+    \nabla_{x} \log p(x) \approx \nabla_{y} \log p(y) \approx \frac{1}{\sigma^{2}}(D(y) - y)
+\end{align*}
+Intuitively, the expression makes lot of sense. The score function $\nabla_{x} \log p(x)$ gives the direction that one should go (because it's gradient), so that you go and sit in high density region. In reverse, suppose we have a original image sitting in high density region of $p(x)$, then we add noise to get $y$ which will probably not reside in high density region. Now in reverse, the negative of noise will tell you about the direction that one should go to reach in high density regions. Lastly, there are two motivation of adding noise
+\begin{enumerate}
+    \item We get away with calculating the Jacobian of our score estimator.
+    \item Let's suppose we want to sample using the score (basically langevin dynamics). Suppose our initial point is in low density region, then our score estimation will be bad (because we don't have data from this region at all). If we add noise then our data will be from these regions as well, so our score estimation will be good.
+\end{enumerate}
+In return, what we calculate is not score of $x$,  but score of $y$. To make $y$ close to $x$, we should add less noise but then our sampling will not be that good. This is sort of tension that I was talking about in section - 3.
+\section{Resources}
+These are the following links
+\begin{enumerate}
+    \item \href{https://www.di.ens.fr/~fbach/bach_diffusion_models_2023.pdf}{francis-bach-2023-talk-slides}
+    \item \href{https://www.irif.fr/_media/users/magniez/gdrim-proba2023-24/presentation_francisbach.pdf}{francis-bach-204-talk-slides}
+\end{enumerate}
+\end{document}

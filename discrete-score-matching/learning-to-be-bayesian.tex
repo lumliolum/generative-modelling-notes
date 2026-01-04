@@ -1,0 +1,81 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+\title{Learning to be bayesian}
+\author{...}
+\date{3 November 2025}
+
+\begin{document}
+\maketitle
+This assume some knowledge of the paper. As of now, due to time crunch, I can't write the introduction and motivation and other stuff. Mostly, I will write the mathematical ideas.
+\section{Introduction}
+Let $\mathcal{F}$ denotes the function space that is it contains all possible functions of variables $x$ and $y$. Define two operators
+\begin{align*}
+    X : \mathcal{F} \rightarrow \mathcal{F} \text{ such that } X\{f\}(t) = tf(t)
+\end{align*}
+and
+\begin{align*}
+    A : \mathcal{F} \rightarrow \mathcal{F} \text{ such that } A\{f\}(y) = \int p(y|t)f(t)\text{d}t
+\end{align*}
+Both operators are linear, so their compositions are also linear. Now we know that
+\begin{align*}
+    E[X|Y=y] = \frac{1}{P_{y}(y)}\int xP_{Y|X}(y|x)P_{x}(x)\text{d}x
+\end{align*}
+Define the numerator as $N(y) = \int P_{Y|X}(y|x)xP_{x}(x)\text{d}x$. Observe that
+\begin{align*}
+    X\{P_X\}(t) = tP_{X}(t) \quad \& \quad A\{X\{P_{x}\}\} &= \int P_{Y|X}(y|t)(X\{P_{X}\})(t)\text{d}t \\
+    &= \int P_{Y|X}(y|t)tP_{X}(t)\text{d}t \\
+    &= N(y)
+\end{align*}
+So we can write $N(y) = (A \circ X)\{P_{X}\}(y)$. Now if we observe then
+\begin{align*}
+    A\{P_{X}\}(y) &= \int P_{Y|X}(y|t)P_{x}(t)\text{d}t \\
+    &= P_{Y}(y)
+\end{align*}
+means we can write $P_{X} = A^{-1}(P_{Y})$ given that $A$ is $1 - 1$ operator. Replacing this we have
+\begin{align*}
+    N(y) = (A \circ X \circ A^{-1})\{P_{Y}\}(y)
+\end{align*}
+Define $L = A \circ X \circ A^{-1}$ which is same as 
+\begin{align*}
+    L \circ A = A \circ X
+\end{align*}
+Now for a fixed $x$, define $f(t) = \delta(t - x)$, then $g(t) = X\{f\}(t) = t\delta(t - x)$. Applying $A$ we get
+\begin{align*}
+    A \circ X= A\{g\}(y) &= \int P_{Y|X}(y|t)g(t)\text{d}t \\
+    &= \int P_{Y|X}(y|t)t\delta(t - x) \text{d}t \\
+    &= xP_{Y|X}(y|x)
+\end{align*}
+Similarly,
+\begin{align*}
+    A\{f\}(y) &= \int P_{Y|X}(y|t)f(t)\text{d}t \\
+    &= \int P_{Y|X}(y|t)\delta(t - x)\text{d}t \\
+    &= P_{Y|X}(y|x)
+\end{align*}
+This shows that $(L \circ A)\{f\} = (A \circ X)\{f\}$ which is same as $L\{P_{Y|X}(\cdot|x)\} = xP_{Y|X}(\cdot|x)$. So for each value of $x$, the conditional density $P_{Y|X}(y|x)$ must be an eigenfunction of operator $L$.
+\end{document}

@@ -1,0 +1,45 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+\title{Sampling from binary data}
+\author{...}
+\date{5 November 2025}
+
+\begin{document}
+\maketitle
+We are interested to sample from a distribution $p(x)$ on $\{-1, 1\}^{d}$ by adding noise and denoising. The authors chose to randomly flip the signs of $x$ and this is considered as adding noise. \\
+Formally, take a binary random vector $x \in \{-1, 1\}^{d}$ with probability mass function $p(x)$. The noise model is to flip the signs that is
+\begin{align*}
+    y = x \circ \epsilon
+\end{align*}
+where $\epsilon \in \{-1, 1\}^{d}$ is bernoulli random variable where each component is independent and
+\begin{align*}
+    1 \leq i \leq d : P(\epsilon_{i}=1) = \sigma(2\alpha)
+\end{align*}
+where $\sigma$ is sigmoid function and $\alpha$ is an hyperparameter.    
+\end{document}

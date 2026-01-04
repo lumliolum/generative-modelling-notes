@@ -1,0 +1,49 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{amsthm}
+
+\doublespacing
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+\providecommand*{\lemmaautorefname}{Lemma}
+\providecommand*{\remarkautorefname}{Remark}
+
+
+\title{ENSURE}
+\author{...}
+\date{25 September 2025}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+In this, we will discuss ENSURE (Ensemble SURE) paper. Lastly, we saw G-SURE (generalized sure) which gives unbiased estimate of the projected MSE for linear inverse problems. Unfortunately, G-SURE based projected MSE is poor approximation of true MSE in highly undersampled setting (that is $\text{rank}(H^{T})$ is very small). \\
+So authors in this paper, introduced novel loss function termed ensemble Stein’s
+Unbiased Risk Estimate (ENSURE) to train deep networks. They assume that the sampling operator for each image is randomly chosen from a set; they evaluate the expectation of the GSURE losses over the sampling patterns (expectation over $H$). They also show that the resulting loss is unbiased estimate of true MSE.
+\section{GSURE Extension}
+For this section, we will try to extend the GSURE formulae. In coming sections, we will discuss about ENSURE. Remember in GSURE we calculate the following term which is $E_{u}[f(u)^{T}Px]$ where $u = H^{T}C^{-1}y$.
+\end{document}

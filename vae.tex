@@ -1,0 +1,138 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{minted}
+\usepackage{geometry}
+% \usepackage{showframe}
+% \usepackage{exercise}
+
+\doublespacing
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\setminted{
+    breaklines=true,   % Enable line wrapping
+    breakanywhere=true, % Break at any character if needed
+    fontsize=\medium,   % Reduce font size slightly
+    frame=lines,       % Add a border
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{VAE}
+\author{...}
+\date{...}
+
+\begin{document}
+\maketitle
+\section{INTRO}
+In this notebook, I will try to train VAE on MNIST dataset. Let's first go through the model assumptions. We are given $x_{1},\dots,x_{N} \in \mathbb{R}^{d}$ as samples and wanted to learn a probability distribution $p(x)$. We assume that for each $x_{i}$, there is a latent variable $z_{i} \in \mathbb{R}^{k}$ and we also assume that the relation is as follows
+\begin{align*}
+    z \sim \mathcal{N}(z; 0, I_{k \times k}) \\
+    x | z \sim \mathcal{N}(x; g(z), diag(h(z)))
+\end{align*}
+where $g : \mathbb{R}^{k} \rightarrow \mathbb{R}^{d}, h : \mathbb{R}^{k} \rightarrow \mathbb{R}^{d}_{+}$. So to generate samples, we sample $z$ from standard normal distribution, get $g(z), h(z)$ and then using the conditional distribution given above, we sample $x$ and that's how one would generate dataset $x_{1}, \dots, x_{N}$ (This generation process is assumed by the model. It is highly possible that the true generation is totally different.). Although I have given a form for $x | z$, we will mostly derive stuff without considering any particular form for $x | z$. We can write the log likelihood for the dataset as
+\begin{align*}
+    L &= \sum_{n=1}^{N} \log p(x_{n}) \\
+    &= \sum_{n=1}^{N} \int_{z_{n}} q_{n}(z_{n}) \log p(x_{n}) \text{d}z_{n}
+\end{align*}
+where we defined a distribution $q_{n}$ over $z_{n}$ for each sample in the dataset. Let's break that down more,
+\begin{align*}
+    L &= \sum_{n=1}^{N} \int_{z_{n}} q_{n}(z_{n}) \log \left(\frac{p(x_{n},  z_{n})}{p(z_{n}|x_{n})}\right) \text{d}z_{n} \\
+    &= \sum_{n=1}^{N} \int_{z_{n}} q_{n}(z_{n}) \log \left(\frac{p(x_{n},  z_{n})}{q_{n}(z_{n})} \frac{q_{n}(z_{n})}{p(z_{n}|x_{n})}\right) \text{d}z_{n} \\
+    &= \sum_{n=1}^{N} \int_{z_{n}}q_{n}(z_{n}) \log \left(\frac{p(x_{n},  z_{n})}{q_{n}(z_{n})}\right) \text{d}z_{n} + \sum_{n=1}^{N} \int_{z_{n}} q_{n}(z_{n})\log \left(\frac{q_{n}(z_{n})}{p(z_{n} | x_{n})}\right) \text{d}z_{n} \\
+    &= \mathcal{L} + \sum_{n=1}^{N} \text{KL}(q(z_{n}) || p(z_{n} | x_{n}))
+\end{align*}
+The first term in the above decomposition ($\mathcal{L}$) is called evidence lower bound (ELBO) and second term is sum of KL divergence between $q_{n}(z_{n})$ and $p(z_{n} | x_{n})$. The reason it's called lower bound is because KL term is non-negative and we get $L \geq \mathcal{L}$. In bayesian modelling, evidence is usually called as data likelihood and that's the reason of "evidence" in the name. The above equation is true for any $q_{n}$'s and the EM algorithm chooses $q_{n}(z_{n}) = p(z_{n} | x_{n})$ and maximizes the ELBO rather than maximizing the data likelihood. In our case, $p(z_{n}|x_{n})$ doesn't have any closed form, so we approximate the posterior. We now assume that
+\begin{align*}
+    q_{n}(z_{n}) \sim \mathcal{N}(z_{n}; b(x_{n}), diag(c(x_{n})))
+\end{align*}
+where $b : \mathbb{R}^{d} \rightarrow \mathbb{R}^{k}, c: \mathbb{R}^{d} \rightarrow \mathbb{R}_{+}^{k}$. Some things to note
+1. The reason we assume the mean and variance as functions of $x$ is because we want to approximate the posterior $p(z_{n} | x_{n})$.
+2. The reason of why we choose normal distribution is because of re-parameterization trick (that we will discuss later). There are other distributions that also can leverage this trick.
+3. Observe that we assumed that covariance matrix of the normal distribution of $q_{n}$ is diagonal. That is we are saying that distribution $q_{n}$ can be factorized because each dimension is independent. This assumption corresponds to an approximate framework developed in physics called as mean field theory. Note that for VAE to work, there is no need to assume that $q_{n}$ is factorizable but just want to point out this fact. There are other conditions $q_{n}$ should satisfy.
+4. One could make functions $b, c$ dependent on $n$ as well but this would be computationally very expensive. We know that
+\begin{align*}
+    x_{n} | z_{n} \sim \mathcal{N}(x_{n} ; g(z_{n}), diag(h(z_{n})))
+\end{align*}
+and the functions $g, h$ are approximated using a neural network. Let's suppose the parameters of network be $\phi$, then we represent $g, h$ as $g(z_{n} ; \phi), h(z_{n} ; \phi)$. As this network takes $z$ and gives out the mean and variance of $x | z$, the network with parameters $\phi$ is called decoder (or generative model). If $x | z$ takes other form, then the parameterization can be different (like may be only mean is dependent on $\phi$ if $x | z$ is exponential distribution). To show the dependence on $\phi$, we will denote the pdf/pmf as $p(x | z; \phi)$. We also know that
+\begin{align*}
+    q_{n}(z_{n}) \sim \mathcal{N}(z_{n}; b(x_{n}), diag(c(x_{n})))
+\end{align*}
+and the function $b, c$ are approximated with another neural network. Let's suppose the parameters of this network be $\theta$, then we represent $b, c$ as $b(x_{n} ; \theta), c(x_{n} ; \theta)$. As this network takes $x_{n}$ and gives out the mean and variance of $q_{n}(z_{n})$, the network is called encoder (or inference model). So we pass $x_{n}$ to encoder network to get $b(x_{n}), c(x_{n})$ and then 
+\begin{align*}
+    z_{n} = b(x_{n} ; \theta) + c(x_{n} ; \theta) \odot \epsilon_{n}
+\end{align*}
+where $\epsilon_{n}$ is sample from standard normal. This will ensure $q_{n}(x_{n}) \sim \mathcal{N}(z_{n}; b(x_{n}), diag(c(x_{n})))$ and this is called as reparameterization trick. So rather than maximizing the data likelihood, we will maximize ELBO. We will consider the ELBO once again and see if we can evaluate the expression. Also the ELBO will be function of $\theta, \phi$.
+\begin{align*}
+    \mathcal{L}(\theta, \phi) &= \sum_{n=1}^{N} \int_{z_{n}}q_{n}(z_{n}; \theta) \log \left(\frac{p(x_{n},  z_{n}; \phi)}{q_{n}(z_{n}; \theta)}\right) \text{d}z_{n} \\
+    &= \sum_{n=1}^{N} \int_{z_{n}}q_{n}(z_{n}; \theta) \log \left(\frac{p(x_{n} | z_{n}; \phi) p(z_{n})}{q_{n}(z_{n}; \theta)}\right) \text{d}z_{n} \\
+    &= \sum_{n=1}^{N} \int_{z_{n}}q_{n}(z_{n}; \theta)\log p(x_{n} | z_{n}; \phi) \text{d}z_{n} - \sum_{n=1}^{N} \int_{z_{n}} q_{n}(z_{n}; \theta)\log \left(\frac{q_{n}(z_{n}; \theta)}{p(z_{n})}\right) \text{d}z_{n} \\
+\end{align*}
+The second term is KL divergence between $q_{n}$ and $p$ which can be calculated as both are gaussian. The first term which is an integral can be approximated as (because we can't calculate it analytically)
+\begin{align*}
+    \int_{z_{n}}q_{n}(z_{n}; \theta)\log p(x_{n} | z_{n}; \phi) \text{d}z_{n} \approx \frac{1}{L}\sum_{l=1}^{L}\log p(x_{n} | z_{n}^{l})
+\end{align*}
+where the samples $z_{n}^{1},\dots,z_{n}^{L}$ are sampled from the distribution $q_{n}(z_{n})$. To do this sampling, one can pass $x_{n}$ to the encoder to  get $b(x_{n}), c(x_{n})$ and then sample $L$ samples from the distribution $\mathcal{N}(z_{n}; b(x_{n}), diag(c(x_{n})))$. Pass these $L$ samples to decoder and we can calculate $p(x_{n} | z_{n})$.
+This concludes the first term. Now, returning to the KL divergence term, we use the formula for the KL divergence between two Gaussian distributions (as given on Wikipedia), which gives us
+\begin{align*}
+    \int_{z_{n}}q_{n}(z_{n}; \theta) \log \left(\frac{q_{n}(z_{n}; \theta)}{p(z_{n})}\right) \text{d}z_{n} = \frac{1}{2}\left(b(x_{n}; \theta)^{T}b(x_{n}; \theta) - k + \sum_{i=1}^{k}(c(x_{n}; \theta)_{i} - \log c(x_{n}; \theta)_{i}) \right)
+\end{align*}
+With this, we can calculate ELBO, it's gradient with respect to $\theta, \phi$ (because of re-parameterization trick) and use gradient ascent to find the maximum.
+\section{CASE 2}
+In this case, we take our example forward where we assume $x | z \sim \mathcal{N}(x; g(z), diag(h(z)))$. Once we have $L$ samples $z_{n}^{1},\dots,z_{n}^{L}$ sampled from $q_{n}(z_{n})$ then we pass this to decoder (as discussed) and get $g(z_{n}^{l}), h(z_{n}^{l})$ and we know $p(x_{n}|z_{n}^{l}) = \mathcal{N}(x_{n}; g(z_{n}^{l}), diag(h(z_{n}^{l}))$. To calculate the first term, we will have 
+\begin{align*}
+    \int_{z_{n}}q_{n}(z_{n}; \theta)\log p(x_{n} | z_{n}; \phi) \text{d}z_{n} &\approx \frac{1}{L}\sum_{l=1}^{L}\log p(x_{n} | z_{n}^{l}) \\
+    &= \frac{1}{L}\sum_{l=1}^{L} \log\left(\frac{1}{2\pi^{\frac{d}{2}}\left(\Pi_{i=1}^{d}h(z_{n}^{l}; \phi)_{i}\right)^{\frac{1}{2}}}e^{-\frac{1}{2}(x_{n} - g(z_{n}^{l}; \phi))^{T}diag(h(z_{n}^{l}; \phi))^{-1}(x_{n} - g(z_{n}^{l}; \phi))}\right) \\
+    &= \frac{1}{L}\sum_{l=1}^{L}\left(-\frac{d}{2}\log 2\pi - \frac{1}{2} \sum_{i=1}^{d}\log h(z_{n}^{l}; \phi)_{i}-\frac{1}{2}(x_{n} - g(z_{n}^{l}; \phi))^{T}diag(h(z_{n}^{l}; \phi))^{-1}(x_{n} - g(z_{n}^{l}; \phi))\right)
+\end{align*}
+\section{CASE 2}
+Suppose we are training images and as each pixel can take values from $[0, 255]$, we can define $x | z$ as probability distribution over 256 values. In this case $x | z$ will be cateogorical or multinoulli. In terms of neural networks, this can be acheived by applying softmax as activation for decoder output. In that case, $log p(x_{n}|z_{n})$ will be negative cross entropy.
+\section{CASE 3}
+In this notebook, I am training the images on MNIST dataset and we can represent MNIST image in binary format that is $x_{n} \in \{0, 1\}^{28 \times 28}$. In reality, images of MNIST contains all pixel values that is from $[0, 255]$. In the original paper of VAE, authors consider MNIST as binary data and modeled it has two class softmax at the output of decoder. I will be doing this and that is every pixel greater than or equal to 128 will go to 255 or else it goes to zero. In this case, we will just have 2 class classification.
+\section{WHY}
+Let's consider ELBO expression once again and only for one sample $x_{n}$ (but this time we will write it using expectations)
+\begin{align*}
+    \mathcal{L}(\theta, \phi) &= \int_{z_{n}}q_{n}(z_{n}; \theta) \log p(x_{n} | z_{n}; \phi) \text{d}z_{n} - \int_{z_{n}}q_{n}(z_{n}; \theta) \log \left(\frac{q_{n}(z_{n}; \theta)}{p(z_{n})}\right)\text{d}z_{n} \\
+    &= E_{q(z_{n}; \theta)}[\log p(x_{n} | z_{n} ; \phi)] - E_{q(z_{n}; \theta)}\left[\log \left(\frac{q_{n}(z_{n}; \theta)}{p(z_{n})}\right)\right]
+\end{align*}
+As I need to maximize with respect to parameters $\theta, \phi$, I have to calculate the gradient of $\mathcal{L}$ with respect to $\phi$. Let's calculate with respect to $\phi$ which will be
+\begin{align*}
+    \nabla_{\phi} \mathcal{L}(\theta, \phi) &= \nabla_{\phi} E_{q(z_{n}; \theta)}[\log p(x_{n} | z_{n} ; \phi)] \\
+    &= E_{q(z_{n}; \theta)}[\nabla_{\phi} \log p(x_{n} | z_{n} ; \phi)]
+\end{align*}
+The gradient is also expectation and can be estimated as
+\begin{align*}
+    \nabla_{\phi} \mathcal{L}(\theta, \phi) \approx \frac{1}{L}\sum_{i=1}^{L} \nabla_{\phi} \log p(x_{n} | z_{n}^{l})
+\end{align*}
+where $z_{n}^{1},\dots, z_{n}^{L}$ are sampled from distribution $q_{n}(z_{n})$. The problem comes is when we like to calculate the gradient with respect to $\theta$. The KL divergence term usually has closed form and then we can calculate the gradient for that easily. For the first term the problem is $p(x_{n} | z_{n})$ is dependent on $z_{n}$.
+\section{ESTIMATION OF LIKELIHOOD}
+We can write
+\begin{align*}
+    \log p(x) &= \log \int_{z}p(x, z) \text{d}z \\
+    &= \log \int_{z} q(z; \theta) \frac{p(x, z)}{q(z; \theta)} \text{d}z \\
+    &= \log E_{q(z; \theta)} \left[\frac{p(x, z)}{q(z; \theta)}\right]
+\end{align*}
+The monte carlo estimate will be
+\begin{align*}
+    &= \log \frac{1}{L} \sum_{l=1}^{L} \frac{p(x, z^{l})}{q(z^{l}; \theta)} \\
+    &= \log \frac{1}{L} \sum_{l=1}^{L} \frac{p(x|z^{l})p(z^{l})}{q(z^{l}; \theta)}
+\end{align*}
+There is another way mentioned in VAE original paper which works more better in some cases. Please do check that as well.
+\end{document}

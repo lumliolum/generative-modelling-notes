@@ -1,0 +1,131 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{minted}
+\usepackage{geometry}
+
+\doublespacing
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{UNIFIED VIEW THROUGH SDE}
+\author{...}
+\date{21 August 2025}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+In this, we will try to understand DDPM and SMLD (Score matching using langevin dynamics) using SDE (Stochastic Differential Equations). Basically we will be following the ICLR 2021 paper "Score Based Generative Modeling through Stochastic Differential Equations". There are lot of things that the paper introduced and we will try to go step by step.
+\section{DDPM and SMLD}
+In this we will try to see both DDPM and SMLD both as score estimation. We will first re-write the DDPM loss in the same form as SMLD and get some insights. Let's review SMLD first.
+\subsection{Score Matching}
+As discussed before, we will do the denoising score matching. The idea is to perturb the data with various noise levels and do the score matching for each level using same network which takes input and noise variance $\sigma$. More formally let $\{\sigma_{i}\}_{i=1}^{N}$ denote the noise levels such that $\sigma_{1} > \dots > \sigma_{N}$, $s_{\theta}(x, \sigma)$ denotes the noise conditioned score network (NCSN), then we minimize the following objective
+\begin{align*}
+    L_{SMLD} = \sum_{i=1}^{N} \sigma_{i}^{2}E_{x_{0} \sim p_{data}(x), \tilde{x} \sim p_{\sigma_{i}}(\tilde{x}|x_{0})}\left[\norm{s_{\theta}(\tilde{x}, \sigma_{i}) - \nabla_{\tilde{x}}\log p_{\sigma_{i}}(\tilde{x}|x_{0})}^{2}\right]
+\end{align*}
+Usually we take the conditional distribution as $p_{\sigma_{i}}(\tilde{x}|x) = \mathcal{N}(x, \sigma_{i}^{2}I)$ which means our update equation becomes
+\begin{align*}
+    \tilde{x}_{i} = x_{0} + \sigma_{i}\epsilon \quad \text{where }\epsilon \sim \mathcal{N}(0, I), x_{0} \sim p_{data}
+\end{align*}
+If we want to write it as transition from $\tilde{x}_{i-1}$ to $\tilde{x}_{i}$ we will have
+\begin{align*}
+    x_{i} = x_{i-1} + \sqrt{\sigma_{i}^{2}-\sigma_{i-1}^{2}}\epsilon
+\end{align*}
+where $\epsilon \sim \mathcal{N}(0, I)$. The reason is update is like this is because $x_{i-1}$ has variance $\sigma_{i-1}^{2}$ and for $x_{i}$ we need variance $\sigma_{i}^{2}$.
+\subsection{DDPM}
+Let $\{\beta_{i}\}_{i=1}^{N}$ denote the noise schedule and in this case our transition from $x_{0}$ to noisy sample is given by
+\begin{align*}
+    \tilde{x}_{i} = \sqrt{\bar{\alpha}_{i}}x_{0} + \sqrt{1 - \bar{\alpha}_{i}}\epsilon \quad \text{where } \epsilon \sim \mathcal{N}(0, I), x_{0} \sim p_{data}
+\end{align*}
+where $\bar{\alpha}_{i} = \prod_{j=1}^{i}(1 - \beta_{j})$. So we can say that conditional distribution is $\tilde{x}_{i}|x_{0} \sim \mathcal{N}(\sqrt{\bar{\alpha}_{i}}x_{0}, (1 - \bar{\alpha}_{i})I)$. The objective we generally use is unweighted version of the ELBO and is given by
+\begin{align*}
+    L_{simple} = \sum_{i=1}^{N}E_{x_{0} \sim p_{data}, \tilde{x}_{i} \sim p(\tilde{x}_{i}|x_{0})}\left[\norm{\hat{\epsilon}(\tilde{x}_{i}, t)-\epsilon}^{2}\right]
+\end{align*}
+where $\epsilon$ is the noise added to generate $\tilde{x}_{i}$ from $x_{0}$. We will rearrange this loss function to write it similar as score matching. In this case, the conditional distribution is $\tilde{x}_{i}|x_{0} \sim \mathcal{N}(\sqrt{\bar{\alpha}_{i}}x_{0}, (1 - \bar{\alpha}_{i})I)$. So the variance of conditional distribution is $(1 - \bar{\alpha}_{i})$. As $L_{simple}$ doesn't contain this weighting term, we will first multiply and divide by this factor. So we get
+\begin{align*}
+    L_{simple} = \sum_{i=1}^{N}(1 - \bar{\alpha}_{i})E_{x_{0} \sim p_{data}, \tilde{x}_{i} \sim p(\tilde{x}_{i}|x_{0})}\left[\norm{\frac{1}{\sqrt{1 - \bar{\alpha}_{i}}}\hat{\epsilon}(\tilde{x}_{i}, t) - \frac{1}{\sqrt{1 - \bar{\alpha}_{i}}}\epsilon}^{2}\right]
+\end{align*}
+The second term in the norm is the score of the conditional distribution that is $\nabla_{\tilde{x}} \log p_{\sigma_{i}}(\tilde{x}|x) = -\frac{\epsilon}{\sqrt{1 - \bar{\alpha}_{i}}}$. Putting it back we have
+\begin{align*}
+    L_{simple} = \sum_{i=1}^{N}(1 - \bar{\alpha}_{i})E_{x_{0} \sim p_{data}, \tilde{x}_{i} \sim p(\tilde{x}_{i}|x_{0})}\left[\norm{\frac{1}{\sqrt{1 - \bar{\alpha}_{i}}}\hat{\epsilon}(\tilde{x}_{i}, t) + \nabla_{\tilde{x}_{i}}\log p_{\sigma_{i}}(\tilde{x}_{i}|x_{0})}^{2}\right]
+\end{align*}
+which means if we define the score as
+\begin{align*}
+    s_{\theta}(\tilde{x},t) = -\frac{\hat{\epsilon}(\tilde{x}_{i}, t)}{\sqrt{1 - \bar{\alpha}_{i}}}
+\end{align*}
+we get the loss function as
+\begin{align*}
+    L_{simple} = \sum_{i=1}^{N} (1-\bar{\alpha}_{i})E_{x_{0} \sim p_{data}, \tilde{x}_{i} \sim p(\tilde{x}_{i}|x_{0})}\left[\norm{s_{\theta}(\tilde{x}, t) - \nabla_{\tilde{x}_{i}}\log p_{\sigma_{i}}(\tilde{x}_{i}|x_{0})}^{2}\right]
+\end{align*}
+So the score of diffusion model is $s_{\theta}(\tilde{x}, t) = -\frac{\hat{\epsilon}(\tilde{x}, t)}{\sqrt{1 - \bar{\alpha}_{i}}}$. We will derive this in another way in future where it will be more rigorous. So both SMLD and DDPM are basically denoising score matching methods.
+\section{Generative Modeling using SDE}
+We will first derive the forward SDE's for SMLD and DDPM then we will describe the general framework of SDE's.
+\subsection{Forward SDE for SMLD}
+The markov chain update for SMLD is given by
+\begin{align*}
+    x_{i} = x_{i-1} + \sqrt{\sigma_{i}^{2} - \sigma_{i-1}^{2}}\epsilon
+\end{align*}
+where $i = 1, 2, \dots, N$. For our convenience, we will define $\sigma_{0} = 0$. While making the process continuous, we will limit the time $t$ from $0$ to $1$. In this case, our variables $x_{i}$ will be $x(t)$, $\sigma_{i}$ will be $\sigma(t)$. So we discretize the time from $0$ to $1$ in $N$ bins and each bin size $\Delta t = \frac{1}{N}$ and because of this
+\begin{align*}
+    x_{i} = x(i\Delta t) = x\left(\frac{i}{N}\right)
+\end{align*}
+and similarly for other variables. Now if we write the update equation in terms of $i+1$ then we get
+\begin{align*}
+    x_{i+1} = x_{i} + \sqrt{\sigma_{i+1}^{2} - \sigma^{2}_{i}}\epsilon
+\end{align*}
+and can be written as
+\begin{align*}
+    x(t+\Delta t) = x(t) + \sqrt{\sigma^{2}(t+\Delta t) - \sigma^{2}(t)}\epsilon
+\end{align*}
+As $\Delta t \rightarrow 0$, we have $\sigma^{2}(t+\Delta t) - \sigma^{2}(t) = \frac{d\sigma^{2}(t)}{dt}\Delta t$ and we get
+\begin{align*}
+    x(t + \Delta t) = x(t) + \sqrt{\frac{d\sigma^{2}(t)}{dt}}\sqrt{\Delta t}\epsilon
+\end{align*}
+So the SDE will be
+\begin{align*}
+    dx(t) =  \sqrt{\frac{d\sigma^{2}(t)}{dt}}dW(t)
+\end{align*}
+where $W(t)$ is the brownian motion. This SDE is called as VE (variance exploding) SDE.
+\subsection{Forward SDE for DDPM}
+In this case, our update equation is
+\begin{align*}
+    x_{i} = \sqrt{1 - \beta_{i}}x_{i-1} + \sqrt{\beta_{i}}\epsilon
+\end{align*}
+or with index $i+1$ we have
+\begin{align*}
+    x_{i+1} = \sqrt{1 - \beta_{i+1}}x_{i} + \sqrt{\beta_{i+1}}\epsilon
+\end{align*}
+If we naively do like what we did for SMLD then this will not work because the variance of noise $\epsilon$ will not get multiplied by $\Delta t$. So to remedy this, we define the noise scale rate as follows
+\begin{align*}
+    \beta_{i} = \beta(i\Delta t)\Delta t
+\end{align*}
+Putting it we have
+\begin{align*}
+    x(t+\Delta t) &= \sqrt{1 - \beta(t + \Delta t)\Delta t}x(t) + \sqrt{\beta(t+\Delta t)}\sqrt{\Delta t}\epsilon \\
+    &\approx \left(1 - \frac{1}{2}\beta(t+\Delta t)\Delta t\right)x(t) + \sqrt{\beta(t + \Delta t)}\sqrt{\Delta t}\epsilon
+\end{align*}
+As $\Delta t \rightarrow 0$ we have
+\begin{align*}
+    dx = -\frac{\beta(t)x(t)}{2}dt + \sqrt{\beta(t)}dW(t)
+\end{align*}
+This SDE is called as VP (variance preserving) SDE.
+\end{document}

@@ -1,0 +1,61 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{minted}
+\usepackage{geometry}
+% \usepackage{showframe}
+% \usepackage{exercise}
+
+\doublespacing
+% https://tex.stackexchange.com/questions/193964/how-to-increase-the-width-of-the-page-used-by-my-text
+% \setlength{\oddsidemargin}{2pt}
+% \setlength{\textwidth}{430pt}%
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{ROUGH WORK}
+\author{...}
+\date{...}
+
+\begin{document}
+\maketitle
+Suppose $A$ and $B$ are similar that is $A = SBS^{-1}$. To prove this, we will prove that dimension of null space of $A$ and $B$ are equal. Let $x \in \mathcal{N}(A)$ then
+\begin{align*}
+    Ax = 0 \implies SBS^{-1}x = 0
+\end{align*}
+As $S$ is invertible, we would have $BS^{-1}x = 0 \implies x \in \mathcal{N}(BS^{-1})$. So we get $\mathcal{N}(A) \subset \mathcal{N}(BS^{-1})$. This means
+\begin{align*}
+    \dim \mathcal{N}(A) &\leq \dim \mathcal{N}(BS^{-1}) \\
+    &\leq \dim \mathcal{N}(B) + \dim \mathcal{N}(S^{-1})
+\end{align*}
+As $S$ is invertible, $\dim \mathcal{N}(S^{-1}) = 0 \implies \dim \mathcal{N}(A) \leq \dim \mathcal{N}(B)$. Similarly if $x \in \mathcal{N}(B)$ then
+\begin{align*}
+    Bx = 0 \implies S^{-1}ASx = 0 \implies ASx = 0 \implies x \in \mathcal{N}(AS) \implies \mathcal{N}(B) \subset \mathcal{N}(AS)
+\end{align*}
+This means
+\begin{align*}
+    \dim \mathcal{N}(B) &\leq \dim \mathcal{N}(AS) \\
+    &\leq \dim \mathcal{N}(A) + \dim \mathcal{N}(S) \\
+    &\leq \dim \mathcal{N}(A)
+\end{align*}
+This proves that $\dim \mathcal{N}(A) = \dim \mathcal{N}(B)$.
+\end{document}

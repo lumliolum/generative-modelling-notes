@@ -1,0 +1,191 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{geometry}
+% \usepackage{showframe}
+% \usepackage{exercise}
+
+\doublespacing
+% https://tex.stackexchange.com/questions/193964/how-to-increase-the-width-of-the-page-used-by-my-text
+% \setlength{\oddsidemargin}{2pt}
+% \setlength{\textwidth}{430pt}%
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{exercise}{Exercise}[section]
+
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{Optimal Transport}
+\author{...}
+\date{25 June 2025}
+
+
+\begin{document}
+\maketitle
+\section{Introduction}
+These are the notes for the lectures given by Professor Subhadip Mukherjee. Even though he taught using measures, I will be writing the problem formulation using densities (as I am not that familiar with measures).
+\section{Problem Formulation}
+Let's suppose we have random variables $X$ defined on support $\mathcal{X} \subseteq \mathbb{R}^{n}$ with density as $f$ and $Y$ defined on support $\mathcal{Y} \subseteq \mathbb{R}^{n}$ with density $g$ and we are interested in functions $T : \mathcal{X} \rightarrow \mathcal{Y}$ such that the random variable $T(X)$ has density $g_{Y}$. Let's take an example to understand what we are talking about. \\
+Let's suppose $X \sim U[0, 1]$ and $Y \sim \text{exp}(1)$, then we can easily check $T(X) = -\log(X)$ has same density as $Y$. If we observe $1 - X$ is also $U[0, 1]$ implies $T(X) = -\log(1 - X)$ also has same density as $Y$. Similarly $2X - 1$ follows $U[-1, 1]$, then $\abs{2X - 1}$ follows $U[0, 1]$, so by applying the previous argument $T(X) = -\log\left(\abs{2X - 1}\right)$ also has same density as $Y$. I am trying to construct more maps to show that infinitely many such $T$ exist in this example. \\
+To denote that $T(X)$ has same density as $Y$, we will write $TF = G$ where $F, G$ are cumulative density functions (CDF) of $X$ and $Y$ respectively. We call $T$ as transport map and the maps that satisfies this condition is called mass preserving map. We also define cost function $c : \mathcal{X} \times \mathcal{Y} \rightarrow \mathbb{R}^{+}$ that represents the cost incurred moving all the mass from point $x$ to point $y$. Under the transport map $T$, then total cost will be
+\begin{align*}
+    \int_{\mathbb{R}^{n}} c(x, T(x)) f(x) \text{d}x
+\end{align*}
+So we are trying to solve the following minimization problem 
+\begin{align*}
+    \min_{T} \int_{\mathbb{R}^{n}}c(x, T(x)) f(x) \text{d}x \\
+    \quad \text{subject to} \quad TF = G
+\end{align*}
+This problem formulation is known as \textbf{monge} problem formulation. One natural question is to ask, is it always possible to find a mass preserving map $T$. Let's suppose $X$ is discrete random variable which only take only value (let's suppose it's $0$) and $Y$ is another discrete random which takes value $-1, 1$ with equal probability. So for any $T$, random variable $T(X)$ will always $1$ value, so it never will have same density as $Y$. This is because of our problem formulation as we are not allowed to split the mass at $x$ that is we should move all the mass from $x$ to $T(x)$ and because of this it is possible that there is no solution. To circumvent this, we will mention the new formulation known as \textbf{kantorovich} formulation where mass can be spitted. \\
+Rather than looking for maps, we now look for transport plan. Given that we have random variable $X$ with density $f_{X}$ and target random variable $Y$ with density $g_{Y}$, the transport plan $\pi : \mathcal{X} \times \mathcal{Y} \rightarrow \mathbb{R}^{+}$ denotes the mass that will be moved from point $x$ to $y$. Basically we are looking for all possible joint distributions $\pi$ of $(X,Y)$ such that
+\begin{align*}
+    \int_{\mathbb{R}^{n}} \pi(x, y)\text{d}y = f(x) \quad \text{\&} \quad \int_{\mathbb{R}^{n}} \pi(x, y)\text{d}x = g(y)
+\end{align*}
+If $\pi$ satisfies above constraints then it called as mass preserving transport plan. It just says that $\pi$ has correct marginals then $\pi$ is mass preserving plan. In the case, our minimization problem can be written as
+\begin{align*}
+    \min_{\pi} \int_{\mathbb{R}^{n} \times \mathbb{R}^{n}}c(x, y)\pi(x, y) \text{d}x\text{d}y \\
+    \quad \text{subject to} \quad  \int_{\mathbb{R}^{n}} \pi(x, y)\text{d}y = f(x) \\
+    \quad \int_{\mathbb{R}^{n}} \pi(x, y)\text{d}x = g(y)
+\end{align*}
+Observe that in this case, the feasible set is not empty as $\pi(x, y) = f(x)g(y)$ satisfies the required constraints. To ease the notation, we denote the set of all joint distribution with marginals as $f$ and $g$ as $\Pi(f, g)$.
+\subsection{More Technical Details}
+Let's come back mass preserving map $T$ and let $A \subseteq \mathcal{Y}$, we define
+\begin{align*}
+    T^{-1}(A) = \{x : T(x) \in A\}
+\end{align*}
+As $T$ is mass preserving that is $T(X)$ has same distribution as $Y$, implying the probabilities should match that is $\forall A \subseteq \mathcal{Y}$
+\begin{align*}
+    \int_{A} g(y)\text{d}y = \int_{T^{-1}(A)}f(x)\text{d}x
+\end{align*}
+The above equation just says that probability for set $A$ measured under density $g$ should be same as probability of set $T^{-1}(A)$ measured under density $f$. This is just another way of defining mass preserving map $T$. Let's now prove a nice fact related to this. \\
+\begin{lemma}
+Let $T$ be any map, then for every continuous function $h$ and for every $A \subseteq \mathcal{Y}$ we have
+\begin{align*}
+    \left(\int_{A} g(y)\text{d}y = \int_{T^{-1}(A)}f(x)\text{d}x\right) \iff \left(\int_{\mathbb{R}^{n}}h(T(x))f(x)\text{d}x = \int_{\mathbb{R}^{n}}h(y)g(y)\text{d}y \right)
+\end{align*}
+\end{lemma}
+\begin{proof}
+    The first condition implies that $T$ is mass preserving and $T(X)$ has same distribution as $Y$ which implies $h(T(X))$ has same distribution as $h(y)$ for any continuous function $h$. This means by definition we can write
+    \begin{align*}
+        \int_{\mathbb{R}^{n}}h(T(x))f(x)\text{d}x = \int_{\mathbb{R}^{n}}h(y)g(y)\text{d}y
+    \end{align*}
+    In the reverse direction, for any subset $A \subseteq \mathcal{Y}$, choose $h(x) = I_{A}(x)$ then we have
+    \begin{align*}
+        \int_{\mathbb{R}^{n}}h(T(x))f(x)\text{d}x = \int_{\mathbb{R}^{n}}h(y)g(y)\text{d}y \\
+        \implies \int_{T^{-1}(A)}f(x)\text{d}x = \int_{A}g(y)\text{d}y
+    \end{align*}
+\end{proof}
+\section{Characterization of Optimal Solution for Monge Problem}
+In this section, we will consider monge problem and take 2 examples, one in 1 dimension and one in $n$ dimension
+\subsection{1D Example}
+Let's take 1 dimensional space and let $T$ be mass preserving map. Pick 2 points such that $x_{1} < x_{2}$ and $\epsilon > 0$ and make 2 open intervals around $x_{1}, x_{2}$ such that $x_{1} \in I_{1}, x_{2} \in I_{2}$ and
+\begin{align*}
+    \int_{I_{1}}f(x)\text{d}x = \int_{I_{2}}f(x)\text{d}x = \epsilon
+\end{align*}
+Also let $T(x_{1}) = y_{1}, T(x_{2}) = y_{2}$ and $J_{1} = T(I_{1}), J_{2} = T(I_{2})$. Define a new map $\Tilde{T}$ such that
+\begin{align*}
+    \Tilde{T}(x_{1}) = y_{2}, \Tilde{T}(x_{2}) = y_{1} \\
+    \Tilde{T}(I_{1}) = J_{2}, \Tilde{T}(I_{2}) = J_{1}
+\end{align*}
+and $\Tilde{T}(x) = T(x)$ for $x \notin I_{1} \cup I_{2}$. Consider
+\begin{align*}
+    \int_{J_{1}}g(y)\text{d}y = \int_{T^{-1}(J_{1})} f(x)\text{d}x = \int_{I_{1}}f(x)\text{d}x = \int_{I_{2}}f(x)\text{d}x = \int_{\Tilde{T}^{-1}(J_{1})}f(x)\text{d}x \\
+    \int_{J_{2}}g(y)\text{d}y = \int_{T^{-1}(J_{2})} f(x)\text{d}x = \int_{I_{2}}f(x)\text{d}x = \int_{I_{1}}f(x)\text{d}x = \int_{\Tilde{T}^{-1}(J_{2})}f(x)\text{d}x
+\end{align*}
+which shows that $\Tilde{T}$ is also mass preserving. Now assume that $T$ is optimal and cost function is quadratic, then  cost incurred by $\Tilde{T}$ is greater than $T$. So we can write
+\begin{align*}
+    &\begin{aligned}
+        \frac{1}{2}\int_{\mathbb{R}}(x - T(x))^{2}f(x)\text{d}x \leq \frac{1}{2}\int_{\mathbb{R}}(x - \Tilde{T}(x))f(x)\text{d}x        
+    \end{aligned} \\
+    &\begin{aligned}
+        \implies -\int_{I_{1}}xT(x)f(x)\text{d}x - \int_{I_{2}}xT(x)f(x)\text{d}x \leq -\int_{I_{1}}x\Tilde{T}(x)f(x)\text{d}x - \int_{I_{2}}x\Tilde{T}(x)f(x)\text{d}x
+    \end{aligned} \\
+    &\begin{aligned}
+        \implies \frac{1}{\epsilon}\int_{I_{1}}x(\Tilde{T}(x) - T(x))f(x)\text{d}x + \frac{1}{\epsilon}\int_{I_{2}}x(\Tilde{T}(x) - T(x))f(x)\text{d}x \leq 0
+    \end{aligned}
+\end{align*}
+As $\epsilon \rightarrow 0$, the intervals $I_{1}, I_{2}$ will go to $x_{1},x_{2}$ and $\frac{1}{\epsilon}\int_{I_{1}}f(x) \text{d}x = \frac{1}{\epsilon}\int_{I_{2}}f(x) \text{d}x = 1$ which implies at limit we will have
+\begin{align*}
+    x_{1}(\Tilde{T}(x_{1}) - T(x_{1})) + x_{2}(\Tilde{T}(x_{2}) - T(x_{2})) \leq 0 \\
+    \implies x_{1}(y_{2} - y_{1}) + x_{2}(y_{1}-y_{2}) \leq 0 \\
+    \implies (x_{2}-x_{1})(y_{2}-y_{1}) \geq 0 \\
+    \implies (x_{2}-x_{1})(T(x_{2}) - T(x_{1})) \geq 0
+\end{align*}
+As $x_{1} < x_{2} \implies T(x_{1}) \leq T(x_{2})$, implies optimal $T$ is monotone increasing map. As $T(X)$ as same distribution as $Y$, we can  write (Here I am assuming that $T$ is differentiable)
+\begin{align*}
+    \int_{A} g(y)\text{d}y = \int_{T^{-1}(A)}g(T(x))T'(x)\text{d}x = \int_{T^{-1}(A)}f(x)\text{d}x
+\end{align*}
+As above is true for all subsets $A$, the integrands should be same implying
+\begin{align*}
+    g(T(x))T'(x) = f(x)
+    \implies T'(x) = \frac{f(x)}{g(T(x))}
+\end{align*}
+which is a differential equation. If we have CDF functions, then we can write $G(T(x)) = F(x) \implies T(x) = G^{-1}(F(x))$ which is exact solution.
+\subsection{N Dimensions}
+Now the cost function will be
+\begin{align*}
+    c(x, y) = \frac{1}{2}\norm{x - y}^{2}
+\end{align*}
+where $\norm{\cdot}$ is standard euclidean norm. Similar to 1D example, we will choose $m$ points $x_{1},\dots,x_{m}$ such that $y_{i} = T(x_{i})$ and $I_{i}$ be a ball centered at $x_{i}$ such that
+\begin{align*}
+    \int_{I_{i}}f(x)\text{d}x = \epsilon
+\end{align*}
+and let $J_{i} = T(I_{i})$. Define a new map $\Tilde{T}$ such that (it's doing cyclic permutation)
+\begin{align*}
+    \Tilde{T}(x_{i}) = y_{(i+1) \: \text{mod} \: m} \\
+    \Tilde{T}(I_{i}) = J_{(i+1) \: \text{mod} \: m} \\
+    \Tilde{T}(x) = T(x) \: \forall x \notin \bigcup_{i=1}^{m} I_{i}
+\end{align*}
+It's easy to show that $\Tilde{T}$ is mass preserving. Assuming that $T$ is optimal, we have
+\begin{align*}
+    \frac{1}{2}\int_{\mathbb{R}^{n}} \norm{x - T(x)}^{2} f(x)\text{d}x \leq \frac{1}{2} \int_{\mathbb{R}^{n}} \norm{x - \Tilde{T}(x)}^{2}f(x)\text{d}x \\
+    \implies \sum_{i=1}^{m} \int_{I_{i}}x^{T}\left(\Tilde{T}(x) - T(x)\right)f(x)\text{d}x \leq 0
+\end{align*}
+Dividing by $\epsilon$, we get
+\begin{align*}
+    \frac{1}{\epsilon} \sum_{i=1}^{m} \int_{I_{i}}x^{T}\left(\Tilde{T}(x) - T(x)\right)f(x)\text{d}x \leq 0
+\end{align*}
+If we take the limit $\epsilon \rightarrow 0$, we get
+\begin{align*}
+    \sum_{i=1}^{m} x_{i}^{T}\left(\Tilde{T}(x_{i}) - T(x_{i})\right) \leq 0 \implies \sum_{i=1}^{m} x_{i}^{T}\left(y_{(i + 1) \: \text{mod} \: m} - y_{i}\right) \leq 0
+\end{align*}
+The above condition is called cyclical monotonicity. Observe that it holds for any integer value of $m$ which means this is a stronger condition than just monotonicity. Now we will use a fact from convex analysis (A result from R.T. Rockefellar)
+\begin{theorem}
+    A cyclically monotone map can be expressed as the gradient of a convex function.
+\end{theorem}
+So there exists a convex function $u$ such that $T(x) = \nabla u(x)$. Using the fact that $T$ is mass preserving, we have
+\begin{align*}
+    \int_{A} g(y) \text{d}y = \int_{T^{-1}(A)}g(T(x)) \det{\nabla T} \text{d}x = \int_{T^{-1}(A)}f(x) \text{d}x
+\end{align*}
+which implies $g(T(x))\det{\nabla T(x)} = f(x)$ and using the above fact we get
+\begin{align*}
+    \det{\nabla^{2}u(x)} = \frac{f(x)}{g(\nabla u(x))}
+\end{align*}
+The above equation is called as Monge-Amepere equation which is partial differential equation.
+\end{document}

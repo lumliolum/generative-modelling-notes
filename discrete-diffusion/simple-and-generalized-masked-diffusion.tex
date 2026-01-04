@@ -1,0 +1,366 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[ruled,vlined]{algorithm2e}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\providecommand*{\lemmaautorefname}{Lemma}
+
+
+\title{Simplified and Generalized Masked Diffusion}
+\author{...}
+\date{26 December 2025}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+Here, we will discuss the masked discrete diffusion which was first introduced in Jacob Austin et. al. paper (with other things as well). Then Jiaxin Shi et. al. observed that loss can be simplified and this gave good performance gains. Material
+\begin{enumerate}
+    \item The paper link is \href{https://arxiv.org/pdf/2406.04329}{here}.
+    \item Jiaxin Shi gave a talk about this paper \href{https://www.youtube.com/watch?v=0--pr5c2U4E}{here}.
+    \item Arnaud Doucet also gave a talk about this paper \href{https://www.youtube.com/watch?v=qj9BZ3UmzGQ}{here}.
+\end{enumerate}
+\section{Review of D3PM Framework}
+We aim to model discrete data $x_{0} \in \mathcal{X} = [C]^{D}$ and assume that $x_{0} \sim p_{data}$. The forward markov process $q(x_{1:T}|x_{0})$ corrupts the data $x_{0}$ to some distribution $q$ that closely approximates an easy to sample distribution $p_{ref}$. Here each step in the forward process is defined by the forward kernel $q(x_{t+1}|x_{t})$ which denotes the transition probability from state $x_{t}$ to state $x_{t+1}$. If we denote the states $x \in \mathcal{X}$ as one hot representation \textbf{row vectors}, then the forward kernel is given by
+\begin{align*}
+    q(x_{t+1}|x_{t}) = \text{Categorical}(x_{t+1}; x_{t}Q_{t})
+\end{align*}
+where $Q_{t} \in [0, 1]^{\abs{X} \times \abs{X}}$ is transition probability matrix and each entry is given by $[Q_{t}]_{ij} = Pr(x_{t} = j|x_{t} = i)$. From this we calculate the terms that we need to calculate the ELBO
+\begin{align*}
+    q_{t}(x_{t}|x_{0}) = \text{Categorical}(x_{t};x_{0}\bar{Q}_{t}) \quad \& \quad q_{t-1|t, 0}(x_{t-1}|x_{t},x_{0}) = \text{Categorical}\left(x_{t-1}; \frac{x_{t}Q^{T}_{t} \odot x_{0}\bar{Q}_{t-1}}{x_{0}\bar{Q}_{t}x_{t}^{T}}\right)
+\end{align*}
+where $\bar{Q}_{t} = Q_{1} \dots Q_{t}$ denotes the $t$ step transition probability matrix. Samples  from $p_{data}$ can be obtained by sampling the learned reverse that is
+\begin{align*}
+    p_{\theta}(x_{0:T}) = p_{ref}(x_{T})\prod_{t=1}^{T}p_{\theta}(x_{t-1}|x_{t})
+\end{align*}
+In order to optimize the reverse process, we maximize the ELBO given by
+\begin{align*}
+    \log p_{data}(x_{0}) \geq E_{q(x_{1}|x_{0})}[\log p_{\theta}(x_{0}|x_{1})] - KL(q(x_{T}|x_{0}) || p_{ref}(x_{T})) -\sum_{t=2}^{T} E_{q(x_{t}|x_{0})}\left[KL\left(q(x_{t-1}|x_{t},x_{0}) || p_{\theta}(x_{t-1}|x_{t})\right)\right]
+\end{align*}
+Following the idea of continuous diffusion, instead of parameterizing $p_{\theta}(x_{t-1}|x_{t})$, we parameterize denoising model given by $\tilde{p}_{\theta}(x_{0}|x_{t})$ and define
+\begin{align*}
+    p_{\theta}(x_{t-1}|x_{t}) = \sum_{x_{0}}q(x_{t-1}|x_{t},x_{0})\tilde{p}_{\theta}(x_{0}|x_{t})
+\end{align*}
+To simulate $\tilde{p}(x_{0}|x_{t})$, we can train a neural network $\text{nn}_{\theta}(x_{t})$ that predicts probability distribution $x_{0}$. In continuous case this is not usually done and we assume that $\tilde{p}_{\theta}(x_{0}|x_{t})$ is a point mass. Suppose our network predicts $\text{nn}_{\theta}(x_{t})$ then we just define $p_{\theta}(x_{t-1}|x_{t}) = q(x_{t-1}|x_{t},\text{nn}_{\theta}(x_t))$. Note that an important assumption is that $Q_{t}$ is applied to each dimension independently.
+\subsection{Choice of Transition Matrices}
+We will be discussing two main choices which are uniform and absorbing state.
+\subsubsection{Uniform Diffusion}
+In the case of uniform, with probability $\frac{\beta_{t}}{C}$, state $i$ will go to any state other than $i$. So we have
+\begin{align*}
+    [Q_{t}]_{ij} = \left\{\begin{array}{lr}
+         1 - \frac{C-1}{C}\beta_{t}&  \text{if } j = i\\
+         \frac{1}{C}\beta_{t} & \text{if } j \neq i
+    \end{array}\right\}
+\end{align*}
+which can be written as $Q_{t} = (1-\beta_{t})I + \frac{\beta_{t}}{C}11^{T}$ where $\beta_{t} \in [0, 1]$. The stationary distribution for this matrix is uniform. Consider the matrix exponential
+\begin{align*}
+    \text{exp}\left(\alpha_{t}\left(\frac{1}{C}11^{T} - I\right)\right) &= I + \alpha_{t}\left(\frac{1}{C}11^{T} - I\right) + \frac{\alpha_{t}^{2}}{2!}\left(-\frac{1}{C}11^{T} + I\right) + \dots 
+     \\
+     &= \left(1 - \alpha_{t} + \frac{\alpha_{t}^{2}}{2!} + \dots\right)I + \left(\alpha_{t} - \frac{\alpha_{t}^{2}}{2!} + \dots \right)\frac{1}{C}11^{T} \\
+     &= e^{-\alpha_{t}}I + (1-e^{-\alpha_{t}})\frac{1}{C}11^{T}
+\end{align*}
+Comparing with above matrix, we have the following relation
+\begin{align*}
+    \beta_{t} = 1 - e^{-\alpha_{t}} \quad \& \quad \text{exp}\left(\alpha_{t}\left(\frac{1}{C}11^{T} - I\right)\right) = (1-\beta_{t})I + \frac{\beta_{t}}{C}11^{T} = Q_{t}
+\end{align*}
+With this, if we go from discrete time to continuous time, then for uniform diffusion, the transition rate matrix is $R_{t} = \alpha_{t}(\frac{1}{C}11^{T} - I)$.
+\subsubsection{Diffusion with absorption state}
+The absorbing-state setting is commonly used in text generation. The key idea behind an absorbing state is that once a state transitions into it, the process remains in that state thereafter. For example, in text generation, a special token $[MASK]$ is introduced: each token either remains unchanged with some probability or transitions to the $[MASK]$ token, after which it stays masked. \\
+Suppose the absorbing state is represented by index $m$, then
+\begin{align*}
+    [Q_{t}]_{ij} = \left\{\begin{array}{cc}
+         1 & \text{if } j = i = m \\
+         1- \beta_{t} & \text{if } j = i, i \neq m \\
+         \beta_{t} & \text{if } j = m,  i \neq m
+    \end{array}\right\}
+\end{align*}
+which can be written as $Q_{t} = (1 - \beta_{t})I + \beta_{t}1e_{m}^{T}$ where $e_{m}$ represents the one hot representation of index $m$ and $\beta_{t}$ represents the probability that token will be masked. In this case, the stationary distribution converges to point mass at index $m$. For absorbing state, we will calculate matrices $\bar{Q}_{t}$. As absorbing state has two meaningful transitions, so we will ask, at time $t$ what is the probability that a token is not masked ?
+It will be $\tilde{\alpha}_{t} = \prod_{i=0}^{t}(1 - \beta_{i})$, implying the token will be masked with probability $\tilde{\beta}_{t} = 1 - \tilde{\alpha}_{t}$. With this, we have 
+\begin{align*}
+    \bar{Q}_{t} = (1 - \tilde{\beta}_{t})I + \tilde{\beta}_{t}1e_{m}^{T}
+\end{align*}
+Now the consider the matrix exponential
+\begin{align*}
+    \text{exp}(\alpha_{t}(1e_{m}^{T} - I)) &= I + (1e_{m}^{T} - I) + \frac{1}{2!}(1e_{m}^{T} - I)^{2} + \dots \\
+    &= I + \alpha_{t}(1e_{m}^{T} - I) + \frac{\alpha_{t}^{2}}{2!}(-1e_{m}^{T} + I) + \dots \\
+    &= \left(1 - \alpha_{t} + \frac{\alpha_{t}^{2}}{2!} + \dots \right)I + \left(\alpha_{t} - \frac{\alpha_{t}^{2}}{2!} + \dots\right)1e_{m}^{T} \\
+    &= e^{-\alpha_{t}}I + (1 - e^{-\alpha_{t}})1e_{m}^{T}
+\end{align*}
+Comparing with above matrix, we have the following relation
+\begin{align*}
+    \beta_{t} = 1 - e^{-\alpha_{t}} \quad \& \quad \text{exp}(\alpha_{t}(1e_{m}^{T} - I)) = (1 - \beta_{t})I + \beta_{t}1e_{m}^{T} = Q_{t}
+\end{align*}
+With this, if we go from discrete time to continuous time, then for absorbing state, the transition rate matrix is $R_{t} = \alpha_{t}(1e_{m}^{T} - I)$ (we will derive this in next section in a different way). The paper by Jiaxin et. al. focuses on masked diffusion or absorption diffusion which will be discussing in the following section. From now on, we will primarily focusing on text data.
+\section{Masked Diffusion}
+We will introduce new notation to stay consistent with the paper, but the idea from previous section will remain same. We will also assume that we have 1 dimensional data that is only one token in each sentence if we are thinking about text data. \\
+Suppose our data contains $m$ possible states which we represent as $0,1,\dots,m-1$. We augment this data with another state $m$ which is usually referred as mask token. As mentioned in previous section, each step in forward process, we are allowed to transition to state $m$ only. As we will be dealing with continuous time (eventually), we will assume that time runs from $[0, 1]$ and we divide in it $T$ equal intervals. The partition will be
+\begin{align*}
+    0,\frac{1}{T},\frac{2}{T},\dots,1
+\end{align*}
+We will assume that for each timestep that is from $t = \frac{i - 1}{T}$ to $t = \frac{i}{T}$ there will be one transition. So our transition matrix will be
+\begin{align*}
+    Q_{\frac{i}{T}} = (1 - \beta_{\frac{i}{T}})I + \beta_{\frac{i}{T}}1e_{m}^{T} \in [0, 1]^{(m+1) \times (m+1)} \quad \& \quad [Q_{\frac{i}{T}}]_{jk} = Pr(x_{\frac{i}{T}} = k | x_{\frac{i-1}{T}}= k)
+\end{align*}
+where $\beta(t)$ is a function defined on $[0, 1]$ and $\beta_{\frac{i}{T}} = \frac{1}{T}\beta(\frac{i}{T})$. If we define $\alpha_{\frac{i}{T}} = \prod_{j=1}^{i}(1 - \beta_{\frac{j}{T}})$, then $\frac{i}{T}$ transition probability matrix will be (only true for absorption state diffusion)
+\begin{align*}
+    \bar{Q}_{\frac{i}{T}} = \alpha_{\frac{i}{T}}I + (1 - \alpha_{\frac{i}{T}})1e_{m}^{T} \quad \& \quad [\bar{Q}_{\frac{i}{T}}]_{jk} = Pr(x_{\frac{i}{T}}=k|x_{0} = j)
+\end{align*}
+As $\frac{i}{T} \to 1$, we expect $\alpha_{\frac{i}{T}}$ going to $0$, so that the final state is mask state $m$. Now let's calculate arbitrary step transitions. Suppose $\frac{t}{T}$ and $\frac{s}{T}$ are two transitions such that $s < t$ and $s, t \in \mathbb{Z}_{+}$ and we are interested to calculate the probability of $Pr(x_{\frac{t}{T}}=j|x_{\frac{s}{T}}=k)$. Suppose the state at time $\frac{s}{T}$ is not masked, then one should ask what is the probability that it will remain unmasked ? It will be
+\begin{align*}
+    (1 - \beta_{s+1})(1-\beta_{s+2})\dots(1-\beta_{t}) = \frac{\alpha_{\frac{t}{T}}}{\alpha_{\frac{s}{T}}}
+\end{align*}
+In this case, our transition matrix will be
+\begin{align*}
+    \bar{Q}_{\frac{s}{T}, \frac{t}{T}} = \frac{\alpha_{\frac{t}{T}}}{\alpha_{\frac{s}{T}}} I + \left(1 - \frac{\alpha_{\frac{t}{T}}}{\alpha_{\frac{s}{T}}}\right)1e_{m}^{T}
+\end{align*}
+A big change of notation from previous notation is using columns vector instead of row vectors for states. So we have the following
+\begin{itemize}
+    \item The one step transition is given by
+    \begin{align*}
+        q(x_{\frac{i}{T}}|x_{\frac{i-1}{T}}) = \text{Categorical}(x_{\frac{i}{T}}; Q_{\frac{i}{T}}^{T}x_{\frac{i-1}{T}}) \quad \& \quad Q_{\frac{i}{T}} = (1 - \beta_{\frac{i}{T}})I + \beta_{\frac{i}{T}}1e_{m}^{T}
+    \end{align*}
+    \item Starting from $0$, the transition to a time is given by 
+    \begin{align*}
+        q(x_{\frac{i}{T}}|x_{0}) = \text{Categorical}(x_{\frac{i}{T}}; \bar{Q}_{\frac{i}{T}}^{T}x_{0}) \quad \& \quad \bar{Q}_{\frac{i}{T}} = \alpha_{\frac{i}{T}}I + (1 - \alpha_{\frac{i}{T}})1e_{m}^{T}
+    \end{align*}
+    \item Transition between two arbitrary times $0 \leq s < t \leq T$ is given by
+    \begin{align*}
+        q(x_{\frac{t}{T}}|x_{\frac{s}{T}}) = \text{Categorical}(x_{\frac{s}{T}}; \bar{Q}_{\frac{s}{T}, \frac{t}{T}}^{T}x_{\frac{s}{T}}) \quad \& \quad \bar{Q}_{\frac{s}{T}, \frac{t}{T}} = \frac{\alpha_{\frac{t}{T}}}{\alpha_{\frac{s}{T}}} I + \left(1 - \frac{\alpha_{\frac{t}{T}}}{\alpha_{\frac{s}{T}}}\right)1e_{m}^{T}
+    \end{align*}
+\end{itemize}
+Now the most important term to calculate which is present in ELBO expression is reverse conditional that is $q(x_{s}|x_{t},x_{0})$. More formally, let $0 \leq s < t \leq T$ be any two arbitrary integers, then we are interested to calculate the transition probability 
+\begin{align*}
+    r = Pr(x_{\frac{s}{T}}=k|x_{\frac{t}{T}}=j,x_{0}=i)
+\end{align*}
+Let's do it step by step
+\begin{itemize}
+    \item If $i = m, j = m$ then if $k = m \implies r= 1$ and if $k \neq m \implies r= 0$. 
+    \item If $i = m$ and $j \neq m$, then $r = 0$. This is because once a token is masked, it cannot be unmasked at a later stage. Hence, this corresponds to a conditioning event with zero probability. From this point onward, we assume that such an input configuration does not occur.
+    \item If $i \neq m, j \neq m$ then if $j \neq i \implies r = 0$ (Similar to second case, this input configuration doesn't occur). If $j = i$ then $k = i \implies r = 1$ and $k \neq i \implies r = 0$.
+    \item If $i \neq m, j = m$ then we have some cases to calculate
+    \begin{itemize}
+        \item If $k = i$, then we have
+        \begin{align*}
+            r &= Pr(x_{\frac{s}{T}}=i|x_{\frac{t}{T}}=m,x_{0}=i) \\
+            &= \frac{Pr(x_{\frac{s}{T}}=i, x_{\frac{t}{T}}=m|x_{0}=i)}{Pr(x_{\frac{t}{T}}=m|x_{0}=i)} \\
+            &= \frac{Pr(x_{\frac{t}{T}}=m| x_{\frac{s}{T}}=i)Pr(x_{\frac{s}{T}}=i|x_{0}=i)}{Pr(x_{\frac{t}{T}}=m|x_{0}=i)} \\
+            &= \frac{\left(1 - \frac{\alpha_{\frac{t}{T}}}{\alpha_{\frac{s}{T}}}\right)\alpha_{\frac{s}{T}}}{1 - \alpha_{\frac{t}{T}}} = \frac{\alpha_{\frac{s}{T}}- \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}
+        \end{align*}
+        \item If $k = m$, then
+        \begin{align*}
+            r = 1 - \frac{\alpha_{\frac{s}{T}}- \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}} = \frac{1 - \alpha_{\frac{s}{T}}}{1 - \alpha_{\frac{t}{T}}}
+        \end{align*}
+        \item Otherwise $r = 0$.
+    \end{itemize}
+\end{itemize}
+Putting things together (note that the cases for which input configuration is not possible is ignored (obviously)) we have
+\begin{align*}
+    q(x_{s}|x_{\frac{t}{T}},x_{0}) &= \left\{\begin{array}{cc}
+         \text{Categorical}(x_{s}; x_{\frac{t}{T}}) & \text{if } x_{0}=m,x_{\frac{t}{T}}=m\\
+         \text{Categorical}(x_{s}; x_{\frac{t}{T}}) & \text{if } x_{0} \neq m, x_{\frac{t}{T}} \neq m, x_{0} = x_{\frac{t}{T}} \\
+         \text{Categorical}\left(x_{s}; e_{m} + \frac{\alpha_{\frac{s}{T}}- \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}(x_{0} - e_{m})\right) & \text{if } x_{0} \neq m, x_{\frac{t}{T}} = m
+    \end{array}\right\}
+\end{align*}
+Combine first and last case to get
+\begin{align*}
+    q(\cdot|x_{\frac{t}{T}},x_{0}) &= \left\{\begin{array}{cc}
+         \text{Categorical}\left(x_{\frac{t}{T}} + \frac{\alpha_{\frac{s}{T}}- \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}(x_{0} - e_{m})\right) & \text{if } x_{\frac{t}{T}}=m\\
+         \text{Categorical}(x_{\frac{t}{T}}) & \text{if } x_{0} = x_{\frac{t}{T}} \neq m
+    \end{array}\right\}
+\end{align*}
+We can write it as
+\begin{align*}
+    (e_{m}^{T}x_{\frac{t}{T}})\left(x_{\frac{t}{T}} + \frac{\alpha_{\frac{s}{T}}- \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}(x_{0} - e_{m})\right) + (1 - e_{m}^{T}x_{\frac{t}{T}})x_{\frac{t}{T}} &= \left(x_{\frac{t}{T}}e_{m}^{T} + \frac{\alpha_{\frac{s}{T}}- \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}(x_{0}-e_{m})e_{m}^{T} + I - x_{\frac{t}{T}}e_{m}^{T}\right)x_{\frac{t}{T}} \\
+    &= \left(I + \frac{\alpha_{\frac{s}{T}}- \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}(x_{0}-e_{m})e_{m}^{T}\right)x_{\frac{t}{T}}
+\end{align*}
+The transpose will be transition matrix implying we have
+\begin{equation} \label{eq-reverse-conditional-formulae}
+    q(x_{\frac{s}{T}}|x_{\frac{t}{T}}, x_{0}) = \text{Categorical}\left(x_{\frac{s}{T}}; \left(\bar{R}^{x_{0}}_{\frac{t}{T}, \frac{s}{T}}\right)^{T}x_{\frac{t}{T}}\right) \quad \& \quad \bar{R}^{x_{0}}_{\frac{t}{T},\frac{s}{T}} = I + \frac{\alpha_{\frac{s}{T} - \alpha_{\frac{t}{T}}}}{1 - \alpha_{\frac{t}{T}}}e_{m}(x_{0}-e_{m})^{T}
+\end{equation}
+From the above case list, we can see that if $x_{t} = m$, then probability that it will be unmasked at time $\frac{s}{T}$ is $\frac{\alpha_{\frac{s}{T}} - \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}$. Now let's define our generative model and then calculate the ELBO.
+\subsection{Generative Model}
+The ELBO will be (from DDPM)
+\begin{equation} \label{eq-elbo-discrete-time}
+    \log p(x_{0}) \geq E_{q(x_{\frac{1}{T}}|x_{0})}[\log p_{\theta}(x_{0}|x_{\frac{1}{T}})] - KL(q(x_{1}|x_{0})||p_{\theta}(x_{1})) - \underbrace{\sum_{t=2}^{T} E_{q(x_{\frac{t}{T}}|x_{0})}[KL(q(x_{\frac{t-1}{T}}|x_{\frac{t}{T}},x_{0})||p_{\theta}(x_{\frac{t-1}{T}}|x_{\frac{t}{T}}))]}_{\mathcal{L}_{T}}
+\end{equation}
+Note that the ELBO has been written under the assumption that time lies in the interval $[0,1]$ and is discretized using the partition
+\begin{align*}
+    0, \frac{1}{T}, \frac{2}{T}, \dots, 1,
+\end{align*}
+so that $x_{1}$ corresponds to the final state. With this convention in mind, we now define the generative model, or reverse process. In particular, we need to specify the distributions
+\begin{align*}
+    p_{\theta}\left(x_{\frac{t-1}{T}}|x_{\frac{t}{T}}\right),p_{\theta}(x_{1}), \text{and } p_{\theta}\left(x_{0} | x_{\frac{1}{T}}\right).
+\end{align*}
+From the discussion in the previous section, for any two integers $0 \leq s < t \leq T$ we define
+\begin{align*}
+    p_{\theta}(x_{\frac{s}{T}}|x_{\frac{t}{T}}) = q\left(x_{\frac{s}{T}}|x_{\frac{t}{T}},\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)\right)
+\end{align*}
+where $\mu_{\theta}(x_{\frac{t}{T}},\frac{t}{T})$ is $[0, 1]^{m+1}$ is a probability vector parameterized by a neural network $f_{\theta}$ with a softmax applied to output logits given by
+\begin{align*}
+    \mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right) = \left\{\begin{array}{cc}
+        \text{softmax}\left(f_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)\right) & \text{if } x_{\frac{t}{T}} = m\\
+        x_{\frac{t}{T}} & \text{if } x_{\frac{t}{T}} \neq m
+    \end{array}\right\}
+\end{align*}
+We pause briefly to highlight a subtle but important point. Note that our goal is not to predict a single value of $x_{0}$, but rather a probability distribution over $x_{0}$. Although \autoref{eq-reverse-conditional-formulae} was derived under the assumption that $x_{0}$ is a one-hot vector, the same formula remains valid even when $x_{0}$ is a general probability distribution. Consequently, the reverse model predicts a distribution over $x_{0}$ instead of a single outcome. Moreover, the model prediction $\mu_{\theta}(x_{t}, t)$ is constrained to assign zero probability to the state $m$ (i.e., the output has a zero entry at index $m$), since clean data cannot correspond to the masked state. The following lemma shows it's safe to replace $x_{0}$ with a valid probability distribution.
+\begin{lemma}
+    Suppose $v \in [0, 1]^{m+1}$ is vector is valid probability distribution, then the matrix (as per definitions above)
+    \begin{align*}
+        \bar{R}^{v}_{\frac{s}{T}, \frac{t}{T}} = \left(I + \frac{\alpha_{\frac{s}{T}-\alpha_{\frac{t}{T}}}}{1 - \alpha_{\frac{t}{T}}}(v-e_{m})e_{m}^{T}\right)
+    \end{align*}
+    is a valid transition matrix.
+\end{lemma}
+\begin{proof}
+    The result is trivial because $x_{0}$ is linear in $\bar{R}$. Let $v = [v_{0},\dots,v_{m}]^{T}$ and as $v$ is valid probability distribution, we have $\sum_{i=0}^{m}v_{i} = 1$. With this, we can write
+    \begin{align*}
+        v = \sum_{i=0}^{m} v_{i}k_{i}
+    \end{align*}
+    where $k_{i} \in \mathbb{R}^{m+1}$ is one hot vector representing the state $i$. With this, we can write
+    \begin{align*}
+        \bar{R}^{v}_{\frac{s}{T}, \frac{t}{T}} &= I + \frac{\alpha_{\frac{s}{T}-\alpha_{\frac{t}{T}}}}{1 - \alpha_{\frac{t}{T}}}(v-e_{m})e_{m}^{T} \\
+        &= I + \frac{\alpha_{\frac{s}{T}-\alpha_{\frac{t}{T}}}}{1 - \alpha_{\frac{t}{T}}}\left(\sum_{i=0}^{m}v_{i}k_{i}-e_{m}\right)e_{m}^{T} \\
+        &= \sum_{i=0}^{m}v_{i}I + \frac{\alpha_{\frac{s}{T}-\alpha_{\frac{t}{T}}}}{1 - \alpha_{\frac{t}{T}}}\left(\sum_{i=0}^{m}v_{i}k_{i}-\sum_{i=0}^{m}v_{i}e_{m}\right)e_{m}^{T} \\
+        &= \sum_{i=0}^{m}v_{i}I + \frac{\alpha_{\frac{s}{T}-\alpha_{\frac{t}{T}}}}{1 - \alpha_{\frac{t}{T}}}(k_{i}-e_{m})e_{m}^{T} \\
+        &= \sum_{i=0}^{m} v_{i}\bar{R}^{k_{i}}_{\frac{s}{T},\frac{t}{T}}
+    \end{align*}
+    As each $\bar{R}^{k_{i}}_{\frac{s}{T},\frac{t}{T}}$ is valid transition matrix because $k_{i}$ is one hot vector and $\bar{R}^{v}_{\frac{s}{T}, \frac{t}{T}}$ is convex combination of transition matrices, we can conclude that $\bar{R}^{v}_{\frac{s}{T}, \frac{t}{T}}$ is valid transition matrix.
+\end{proof}
+\noindent Since $q(x_{1} | x_{0})$ represents the distribution of the final state $x_{1}$, under our chosen noise schedule $\alpha$ we can safely assume that $q(x_{1}\mid x_{0})$ is approximately a point mass concentrated at the state $m$.. So we will also assume that $p_{\theta}(x_{1})$ is also point mass at state $m$. Choice of $p_{\theta}(x_{0}|x_{1})$ will be discussed later.
+\subsection{ELBO}
+With this in place, let's calculate KL divergence terms that we will need for ELBO.
+\begin{lemma}
+    With the things defined as above, for any integer such that $0 \leq s < t \leq T$, we have
+    \begin{align*}
+        KL(q(x_{\frac{s}{T}}|x_{\frac{t}{T}},x_{0})||p(x_{\frac{s}{T}}||x_{\frac{t}{T}})) = -\delta_{x_{\frac{t}{T}}=m}\frac{\alpha_{\frac{s}{T}}-\alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}\log x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)
+    \end{align*}
+\end{lemma}
+\begin{proof}
+    Suppose $x_{\frac{t}{T}} \neq m$, then both the distributions are point masses at $x_{\frac{t}{T}}$ implying the KL divergence is $0$. If $x_{\frac{t}{T}} = m, x_{0} = m$ then also we have point masses and KL divergence is $0$. So from now on, we will consider the case $x_{0} \neq m, x_{\frac{t}{T}} = m$. From the above section we have
+    \begin{align*}
+        q(\cdot|x_{\frac{t}{T}} = m,x_{0}) = \left[\dots, \underbrace{\frac{\alpha_{\frac{s}{T}} - \alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}}_{\text{at index $x_{0}$}},\dots, \underbrace{\frac{1 - \alpha_{\frac{s}{T}}}{1 - \alpha_{\frac{t}{T}}}}_{\text{at index $m$}}\right]^{T}
+    \end{align*}
+    Other places the vector contains $0$ and they don't contribute to KL divergence. The reverse model is
+    \begin{align*}
+        p_{\theta}(\cdot|x_{\frac{t}{T}}=m) &= e_{m} + \frac{\alpha_{\frac{s}{T}}-\alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}\left(\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right) - e_{m}\right) \\
+        &= \left[\dots,\frac{\alpha_{\frac{s}{T}}-\alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right),\dots,\frac{1 - \alpha_{\frac{s}{T}}}{1 - \alpha_{\frac{t}{T}}}\right]^{T}
+    \end{align*}
+    To see why the above thing is true, remember that $\mu_{\theta}$'s $m$ index is forced to be $0$. The KL divergence will be
+    \begin{align*}
+        KL(q(x_{\frac{s}{T}}|x_{\frac{t}{T}}=m,x_{0}) || p_{\theta}(x_{\frac{s}{T}} |x_{\frac{t}{T}}=m)) &= -\frac{\alpha_{\frac{s}{T}}-\alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}\log x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)
+    \end{align*}
+    Combining with the case $x_{\frac{t}{T}} \neq m$, we have
+    \begin{align*}
+        KL(q(x_{\frac{s}{T}}|x_{\frac{t}{T}},x_{0})||p(x_{\frac{s}{T}}||x_{\frac{t}{T}})) = -\delta_{x_{\frac{t}{T}}=m}\frac{\alpha_{\frac{s}{T}}-\alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}\log x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)
+    \end{align*}
+\end{proof}
+\noindent This completes the calculation for a single term in $\mathcal{L}_{T}$. Let's calculate the remaining terms in ELBO (\autoref{eq-elbo-discrete-time}). The term $KL(q(x_{1}|x_{0})||p_{\theta}(x_{1}))$ is zero because we assumed that both are point masses at state $m$. Coming to choice of $p_{\theta}(x_{0}|x_{\frac{1}{T}})$, we define it as follows
+\begin{align*}
+    p_{\theta}(x_{0}|x_{\frac{1}{T}}) \propto q(x_{\frac{1}{T}}|x_{0})
+\end{align*}
+Fix a $x_{0}$, then $x_{\frac{1}{T}}$ can take only two values that is $x_{0}$ or $m$ with probability $1 - \beta_{\frac{1}{T}}$ and $\beta_{t}$ respectively. With this the remaining term of ELBO will be
+\begin{align*}
+    E_{q(x_{\frac{1}{T}}|x_{0})}[\log p_{\theta}(x_{0}|x_{\frac{1}{T}})] &= (1-\beta_{\frac{1}{T}})\log p_{\theta}(x_{0}|x_{\frac{1}{T}}=x_{0}) + \beta_{\frac{1}{T}}\log p_{\theta}(x_{0}|x_{\frac{1}{T}}=m)
+\end{align*}
+Let's calculate the unknown terms one by one
+\begin{enumerate}
+    \item According to definition of $p_{\theta}(x_{0}|x_{\frac{1}{T}})$ we have
+    \begin{align*}
+        p_{\theta}(x_{0}'|x_{\frac{1}{T}}=x_{0}) \propto q(x_{\frac{1}{T}}=x_{0}|x_{0}')
+    \end{align*}
+    $x_{0}'$ can take values from $0$ to $m - 1$. Only when $x_{0}'=x_{0}$ we have $q(x_{\frac{1}{T}}=x_{0}|x_{0}) = 1 - \beta_{\frac{1}{T}}$ and for all other values (exclude mask token $m$) it will be $0$ implying $p_{\theta}(x_{0}|x_{\frac{1}{T}}=x_{0}) = 1$.
+    \item Here, we will have
+    \begin{align*}
+        p_{\theta}(x_{0}'|x_{\frac{1}{T}} = m) \propto q(x_{\frac{1}{T}}=m|x_{0}')
+    \end{align*}
+    Similarly here also $x_{0}'$ will take values from $0$ to $m-1$. As for any $x_{0}'$, the value of right hand side is $\beta_{\frac{1}{T}}$, we have uniform distribution and $p_{\theta}(x_{0}|x_{\frac{1}{T}}=m)=\frac{1}{m}$. Remember that excluding the mask token, we have $m$ states.
+\end{enumerate}
+Putting things back together, we have
+\begin{align*}
+    E_{q(x_{\frac{1}{T}}|x_{0})}[\log p_{\theta}(x_{0}|x_{\frac{1}{T}})] = -\beta_{\frac{1}{T}}\log m = -(1-\alpha_{\frac{1}{T}})\log m
+\end{align*}
+So our ELBO will be
+\begin{equation} \label{eq-simplified-discrete-time-elbo}
+    \log p(x_{0}) \geq -(1 - \alpha_{\frac{1}{T}})\log m + \sum_{t=2}^{T}E_{q\left(x_{\frac{t}{T}}|x_{0}\right)}\left[\delta_{x_{\frac{t}{T}}=m}\frac{\alpha_{\frac{t-1}{T}}-\alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}\log x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)\right]
+\end{equation}
+\section{Continuous Time}
+In this section, we move from a discrete-time formulation to a continuous-time setting. This allows
+us to obtain a continuous-time ELBO, which is tighter than its discrete-time counterpart (see the
+Variational Diffusion Models paper by Kingma et al.) \\
+We do $T \to \infty$ to get continuous time limit. The bin size for the partition is $\Delta t = \frac{1}{T}$, so $T \to \infty$ is equivalent to saying $\Delta t \to 0$. We will first calculate the limit of $q(x_{\frac{i}{T}}|x_{0})$. The transition matrix is
+\begin{align*}
+    \bar{Q}_{\frac{i}{T}} &= \alpha_{\frac{i}{T}}I + (1 - \alpha_{\frac{i}{T}})1e_{m}^{T}
+\end{align*}
+Let's calculate the limit for $\alpha$. As per our definition we have
+\begin{align*}
+    \alpha_{\frac{i}{T}} &= \prod_{j=1}^{i}(1 - \beta_{\frac{j}{T}}) \\
+    &= \text{exp}\left(\sum_{j=1}^{i}\log(1 - \beta_{\frac{j}{T}})\right) \\
+    &= \text{exp}\left(\sum_{j=1}^{i}-\beta_{\frac{j}{T}}\right) \\
+    &= \text{exp}\left(-\sum_{j=1}^{i}\frac{1}{T}\beta\left(\frac{j}{T}\right)\right)
+\end{align*}
+As $T \to \infty$, for any $0 \leq t \leq 1$,
+\begin{align*}
+    \alpha(t) = \text{exp}\left(-\int_{0}^{t}\beta(s)\text{d}s\right)
+\end{align*}
+and transition will be
+\begin{align*}
+    q(x_{t}|x_{0}) = \text{Categorical}(x_{t};\bar{Q}(t)^{T}x_{0})\quad \& \quad \bar{Q}(t) = \alpha(t)I + (1 - \alpha(t))1e_{m}^{T}
+\end{align*}
+Transition between any two arbitrary times $0 \leq s < t \leq 1$,
+\begin{align*}
+    q(x_{t}|x_{s}) = \text{Categorical}(x_{t}; \bar{Q}(s, t)^{T}x_{s}) \quad \& \quad \bar{Q}(s, t) = \frac{\alpha_{t}}{\alpha_{s}} I  + \left(1 - \frac{\alpha_{t}}{\alpha_{s}}\right)1e_{m}^{T}
+\end{align*}
+Now we will take the limit of ELBO. From \autoref{eq-simplified-discrete-time-elbo}, we have
+\begin{align*}
+    \log p(x_{0}) &\geq -(1-\alpha_{\frac{i}{T}})\log m + \sum_{t=2}^{T}E_{q\left(x_{\frac{t}{T}}|x_{0}\right)}\left[\delta_{x_{\frac{t}{T}}=m}\frac{\alpha_{\frac{t-1}{T}}-\alpha_{\frac{t}{T}}}{1 - \alpha_{\frac{t}{T}}}\log x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)\right] \\
+    &= -(1-\alpha_{\frac{i}{T}})\log m + \sum_{t=2}^{T}E_{q\left(x_{\frac{t}{T}}|x_{0}\right)}\left[\delta_{x_{\frac{t}{T}}=m}\frac{1}{1 - \alpha_{\frac{t}{T}}}\frac{\alpha_{\frac{t-1}{T}}-\alpha_{\frac{t}{T}}}{\Delta t}\log x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)\Delta t\right] \\
+\end{align*}
+In the limit $T \to \infty$, we have $\alpha_{\frac{1}{T}} \to 1$ (because $\alpha_{0} = 1$) and second term is an integral, so we have ELBO at the limit which is
+\begin{align*}
+    \log p(x_{0}) \geq -\underbrace{\int_{0}^{1}\frac{\alpha'(t)}{1 - \alpha(t)}E_{q(x_{t}|x_{0})}\left[\delta_{x_{t},m}\log x_{0}^{T}\mu_{\theta}\left(x_{\frac{t}{T}},\frac{t}{T}\right)\right]}_{\mathcal{L}_{\infty}}dt
+\end{align*}
+\section{Extension to Multiple Dimensions}
+Till now, we assumed that we are in $1$ dimension, or our sentence only had one token. The construction is such that it can be easily extended to multiple dimensions. Let's denote
+\begin{align*}
+    x_{t} = (x_{t}^{(1)},\dots,x_{t}^{(N)})
+\end{align*}
+be a multidimensional sequence where each element is $0 \leq x_{t}^{(n)} \leq m$. We apply the forward transition independent of dimension, so our forward process factorizes as
+\begin{align*}
+    q(x_{t}|x_{s}) =  \prod_{n=1}^{N}q(x_{t}^{(n)}|x_{s}^{(n)})
+\end{align*}
+As a result, the forward marginals $q(x_t|x_0)$
+and reversal $q(x_{s}|x_{t},x_{0})$ also factorize. So we define the reverse process as
+\begin{align*}
+    p_{\theta}(x_{s}|x_{t}) = \prod_{n=1}^{N}q(x_{s}^{(n)}|x_{t}^{(n)}, \mu_{\theta}^{(n)}(x_{t}, t))
+\end{align*}
+Here $\mu_{\theta}(x_{t},t)$ is a neural network that takes full $N$ tokens and outputs $N$ probability vectors of size $m+1$. With this, our objective will be
+\begin{align*}
+    \mathcal{L}^{(N)}_{\infty} = \int_{0}^{1}\frac{\alpha'(t)}{1 - \alpha(t)}E_{q(x_{t}|x_{0})}\left[\sum_{n=1}^{N}\delta_{x_{t}^{(n)}=m}\log (x_{0}^{{n}})^{T}\mu_{\theta}(x_{t},t)\right]dt
+\end{align*}
+\end{document}

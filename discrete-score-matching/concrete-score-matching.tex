@@ -1,0 +1,196 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[ruled,vlined]{algorithm2e}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Concrete Score Matching}
+\author{...}
+\date{10 December 2025}
+
+\begin{document}
+\maketitle
+\noindent In this document, I will try to write my thoughts and proofs for the paper "Concrete Score Matching". The link for the paper is \href{https://arxiv.org/abs/2211.00802}{here}.
+\section{Introduction}
+Let $p_{data}(x)$ be the data distribution over $\mathcal{X}$ and $\mathcal{N}(x)$ be the set of $K$ neighbors of $x$. We will denote $\mathcal{G}$ is directed graph by adding edges between $x$ and every element of $\mathcal{N}(x)$ for each $x \in supp(p_{data}(x))$. Also $\mathcal{N}$ denotes the neighborhood structure that maps each $x$ to it's neighbors. These are taken from "Definition - 1". \\
+Given a $x \in \mathcal{X}$ and it's set of neighbors $\mathcal{N}(x) = \{x_{1},\dots,x_{K}\}$, we define the concrete score under $p_{data}$ as
+\begin{align*}
+    c_{p_{data}}(x; \mathcal{N}) = \left[\frac{p_{data}(x_{1})}{p_{data}(x)} - 1, \dots, \frac{p_{data}(x_{K})}{p_{data}(x)} - 1\right]^{T}
+\end{align*}
+Now we will prove that concrete score is complete.
+\begin{theorem}
+    Suppose $\mathcal{G}$ is connected and $c_{p}(x;\mathcal{N}) = c_{p_{data}}(x;\mathcal{N})$ for some probability distribution $p$ over $\mathcal{X}$. Then $p = p_{data}$
+\end{theorem}
+\begin{proof}
+    Suppose $\mathcal{X} = \{x_{1},\dots,x_{N}\}$ and for any $x_{n} \in \mathcal{X}$ suppose it's set of neighbors is $\mathcal{N}(x_{n}) = \{x_{n_{1}},\dots,x_{n_{K}}\}$ where $1 \leq n_{i} \leq N$. Equality of the score will give us
+    \begin{align*}
+        \forall \: 1 \leq k \leq K : \frac{p_{data}(x_{n_{i}})}{p_{data}(x_{n})} = \frac{p(x_{n_{i}})}{p(x_{n})} \implies \frac{p_{data}(x_{n_{i}})}{p(x_{n_{i}})} = \frac{p_{data}(x_{n})}{p(x_{n})}
+    \end{align*}
+    Here we will use the fact that $\mathcal{G}$ is connected. We will have for any $x_{n} \in \mathcal{X}$, either it is neighbor of some $x$ or it has nonzero neighbors. In that case we will have
+    \begin{align*}
+        \forall \: 1 \leq i \leq N : \frac{p_{data}(x_{i})}{p(x_{i})} = r
+    \end{align*}
+    for some constant $r$. As $\sum_{i=1}^{N} p_{data}(x_{i}) = 1 \implies r\left(\sum_{i=1}^{N}p(x_{i})\right) = 1 \implies r = 1$. This shows that $p = p_{data}$.
+\end{proof}
+\section{Concrete Score Matching}
+In this section, we focus on learning the concrete score from data. For the set $\mathcal{X}$, assume that we have chose neighborhood function $\mathcal{N}$ such that induced graph $\mathcal{G}$ is connected. Let $p^{*}$ be the underlying distribution whose concrete score we wish to approximate. To do this, we will assume parametric family of functions denoted by $c_{\theta}(\cdot;\mathcal{N})$ where $\theta \in \Theta$ that approximates the true score function $c_{p^{*}}$. So we define the objective function
+\begin{align*}
+    \mathcal{L}(\theta) = E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N}) - c_{\theta}(x;\mathcal{N})}^{2}
+\end{align*}
+and interested to solve the problem $\arg\min_{\theta} \mathcal{L}(\theta)$. Since the true distribution $p^{*}$ is unknown, $\mathcal{L}$ in this form cannot be calculated or estimated. The following theorem gives us a way
+\begin{theorem}
+    The objective function
+    \begin{align*}
+        \mathcal{L}(\theta) = E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N}) - c_{\theta}(x;\mathcal{N})}^{2}
+    \end{align*}
+    can be written as
+\end{theorem}
+\begin{proof}
+    For any $x \in \mathcal{X}$, let the neighborhood set $\mathcal{N}(x) = \{x_{n_{1}},\dots,x_{n_{k}}\}$. We can write
+    \begin{align*}
+        \mathcal{L}(\theta) &= E_{x \sim p^{*}}\norm{c_{\theta}(x; \mathcal{N})}^{2} - 2E_{x \sim p^{*}}c_{\theta}(x; \mathcal{N})^{T}c_{p^{*}}(x;\mathcal{N}) + E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N})}^{2} \\
+        &= E_{x \sim p^{*}}\left[\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}^{2}\right] - 2E_{x \sim p^{*}}\left[\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}c_{p^{*}}(x;\mathcal{N})_{i}\right] + E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N})}^{2} \\
+        &= E_{x \sim p^{*}}\left[\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}^{2}\right] - 2E_{x \sim p^{*}}\left[\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}\left(\frac{p^{*}(x_{n_{i}})}{p^{*}(x)} - 1\right)\right] + E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N})}^{2} \\
+        &= E_{x \sim p^{*}}\left[\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}^{2} + 2c_{\theta}(x;\mathcal{N})_{i}\right] - 2\sum_{x \in \mathcal{X}}p^{*}(x)\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}\frac{p^{*}(x_{n_{i}})}{p^{*}(x)} + E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N})}^{2} \\
+        &= E_{x \sim p^{*}}\left[\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}^{2} + 2c_{\theta}(x;\mathcal{N})_{i}\right] - 2 \sum_{x \in \mathcal{X}}\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}p^{*}(x_{n_{i}}) + E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N})}^{2}
+    \end{align*}
+    The first term can be approximated by replacing the expectation with a Monte Carlo estimate. Second term is something where we need to think and third term is independent of $\theta$, so can be ignored.
+\end{proof}
+\subsection{Training}
+In this we will assume that we are given dataset $\mathcal{D} = \{x_{1},\dots,x_{m}\}$ sampled from $p^{*}$. If we consider the objective function once again
+\begin{align*}
+    \mathcal{L}(\theta) = \underbrace{E_{x \sim p^{*}}\left[\sum_{i=1}^{\abs{\mathcal{N}(x)}}c_{\theta}(x;\mathcal{N})_{i}^{2} + 2c_{\theta}(x;\mathcal{N})_{i}\right]}_{L_{1}} - \underbrace{2\sum_{x \in \mathcal{X}}\sum_{i=1}^{\abs{\mathcal{N}(x)}}p^{*}(x_{n_{i}})c_{\theta}(x;\mathcal{N})_{i}}_{L_{2}} + E_{x \sim p^{*}}\norm{c_{p^{*}}(x; \mathcal{N})}^{2}
+\end{align*}
+Then as mentioned we can easily approximate $L_{1}$. The idea is as follows
+\begin{enumerate}
+    \item Sample a $x$ from the dataset $\mathcal{D}$.
+    \item Sample a neighbor $x'$ from the neighborhood set $\mathcal{N}(x)$. Let's denote its score as $c_{\theta}(x;\mathcal{N})_{x'}$
+    \item Then the estimator
+    \begin{align*}
+        \hat{L}_{1} = \abs{\mathcal{N}(x)}(c_{\theta}(x;\mathcal{N})_{x'}^{2} + 2c_{\theta}(x;\mathcal{N})_{x'})
+    \end{align*}
+    is unbiased estimate of $L_{1}$
+\end{enumerate}
+Carefully observe $L_{2}$ which is given by
+\begin{align*}
+    2\sum_{x \in \mathcal{X}}\sum_{i=1}^{\abs{\mathcal{N}(x)}}p^{*}(x_{n_{i}})c_{\theta}(x;\mathcal{N})_{i}
+\end{align*}
+that is for each $x$ and for each neighbor we are multiplying the probability of neighbor and it's score. If we see this in reverse that is fix a $x' \in \mathcal{X}$ then we ask how many times does the term $p^{*}(x')$ will come ? To see this define inverse neighborhood of $x'$ as
+\begin{align*}
+    \mathcal{N}^{-1}(x') = \{x : x' \in \mathcal{N}(x)\}
+\end{align*}
+In this case we can write $L_{2}$ as
+\begin{align*}
+    L_{2} = 2\sum_{x' \in \mathcal{X}}p^{*}(x')\left(\sum_{x \in N^{-1}(x')}c_{\theta}(x;\mathcal{N})_{x'}\right) = 2\sum_{x \in \mathcal{X}}p^{*}(x)\left(\sum_{x' \in N^{-1}(x)}c_{\theta}(x';\mathcal{N})_{x}\right)
+\end{align*}
+The second expression is renaming the indices (so that we are consistent with our notations). Now $L_{2}$ is an expectation and it's unbiased estimate can be calculated as follows
+\begin{enumerate}
+    \item Sample $x$ from the dataset $\mathcal{D}$.
+    \item Sample $x'$ from inverse neighborhood set $N^{-1}(x)$. Calculate the score that is $c_{\theta}(x'; \mathcal{N})$. 
+    \item Then the estimator
+    \begin{align*}
+        \hat{L}_{2} = 2\abs{N^{-1}(x)}c_{\theta}(x';\mathcal{N})_{x}
+    \end{align*}
+    is unbiased estimate of $L_{2}$.
+\end{enumerate}
+Computing $\mathcal{N}^{-1}$ is costly and can also be optimized if there is some special structure present in $\mathcal{G}$.
+\subsection{Inference}
+If we observe then by knowing concrete score, we would know ratio of densities $\frac{p(x')}{p(x)}$ where $x'$ is neighbor of $x$ that is $x' \in \mathcal{N}(x)$. As we can calculate the ratios, we can use metropolis hasting for sampling. As of now, I'm not able to think any other methods that can rely on concrete score. We can calculate the ratio only for the neighbors implies starting at state $x$, our proposal will be any of the neighbors of $x$. Let's denote the proposal distribution $q(\cdot|x)$ at $x$. Using all this, one step of metropolis hasting algorithm will be as follows (Denote the trained model as $c_{\theta}$)
+\begin{enumerate}
+    \item Start with any initial state $x \in \mathcal{X}$.
+    \item Sample a neighbor $x'$ from $\mathcal{N}(x)$. More precisely, $x' \sim q(\cdot|x)$ where $q(\cdot|x)$ is valid distribution over $\mathcal{N}(x)$.
+    \item Calculate the acceptance probability
+    \begin{align*}
+        a = \min\left(1, \frac{p^{*}(x')q(x|x')}{p^{*}(x)q(x'|x)}\right) = \min\left(1, (c_{\theta}(x;\mathcal{N})_{x'}+1)\frac{q(x|x')}{q(x'|x)}\right)
+    \end{align*}
+    \item Accept the new proposed state $x'$ with probability $a$.
+\end{enumerate}
+\begin{algorithm}[H]
+\caption{Iterative Metropolis--Hastings on a Neighborhood Graph}
+\textbf{Input} : Trained Model : $c_{\theta}(\cdot, \mathcal{N})$, Number of Iterations $N$ \\
+$x \gets x_{0}$\;
+\For{$t = 1$ to $N$}{
+    Sample $x' \sim q(\cdot \mid x)$\;
+    Compute $a \gets \min\left(1, (c_{\theta}(x;\mathcal{N})_{x'}+1)\frac{q(x|x')}{q(x'|x)}\right)$\;
+    Sample $u \sim \mathrm{Uniform}(0,1)$\;
+    \If{$u \le a$}{
+        $x \gets x'$\;
+    }
+    $x_{t} \gets x$\;
+}
+\Return $\{x_{t}\}_{t=0}^{N}$\;
+\end{algorithm}
+\section{Denoising Concrete Score Matching}
+In the traditional score matching, there is trace term present in the objective which makes computation costly. To counter this, we often implement denoising score matching. Similarly authors proposed denoising concrete score matching with a focus on computational efficiency. \\
+Following the notation, suppose $p^{*}(x)$ denotes the probability mass function over $\mathcal{X}$ and $p(\tilde{x})$ denotes the unconditional pmf of noisy version of $x$ ($\sigma$ is a parameter controlling the level of noise). If we denote the perturbation kernel as $q(\tilde{x}|x)$ then we have
+\begin{align*}
+    p(\tilde{x}) = \sum_{x \in \mathcal{X}} p^{*}(x)q(\tilde{x}|x)
+\end{align*}
+As with traditional denoising score matching rather than our interest to find the concrete score of original data, we will be interested to find the concrete score of noisy data that is our objective will be
+\begin{align*}
+    \mathcal{L}_{D-CSM}(\theta) = E_{\tilde{x} \sim p}\norm{c_{\theta}(\tilde{x}; \mathcal{N}) - c_{p}(\tilde{x};\mathcal{N})}^{2}
+\end{align*}
+The following theorem shows that solving above objective is same as finding score of conditional density $q(\tilde{x}|x)$.
+\begin{theorem}
+    The objective function
+    \begin{align*}
+        L_{D-CSM}(\theta) = E_{\tilde{x} \sim p}\norm{c_{\theta}(\tilde{x}; \mathcal{N}) - c_{p}(\tilde{x};\mathcal{N})}^{2}
+    \end{align*}
+    can be re-written as
+    \begin{align*}
+        E_{x \sim p^{*}, \tilde{x} \sim q(\cdot|x)}\norm{c_{\theta}(\tilde{x};\mathcal{N}) - c_{q(\tilde{x}|x)}(\tilde{x}; \mathcal{N})}^{2} + E_{\tilde{x} \sim p}\norm{c_{p}(\tilde{x}; \mathcal{N})}^{2} - E_{x \sim p, \tilde{x} \sim q(\cdot|x)}\norm{c_{q(\tilde{x}|x)}(\tilde{x};\mathcal{N})}^{2}
+    \end{align*}
+\end{theorem}
+\begin{proof}
+    We have
+    \begin{align*}
+        \mathcal{L}_{D-CSM}(\theta) &= E_{\tilde{x} \sim p}\norm{c_{\theta}(\tilde{x}; \mathcal{N}) - c_{p}(\tilde{x};\mathcal{N})}^{2} \\
+        &= E_{\tilde{x} \sim p}\norm{c_{\theta}(\tilde{x};\mathcal{N})}^{2} -2E_{\tilde{x}\sim p}[c_{\theta}(\tilde{x};\mathcal{N})^{T}c_{p}(\tilde{x};\mathcal{N})] + E_{\tilde{x} \sim p}\norm{c_{p}(\tilde{x}; \mathcal{N})}^{2}
+    \end{align*}
+    Suppose the neighborhood set for any $\tilde{x} \in \mathcal{X}$ is $\mathcal{N}(\tilde{x}) = \{\tilde{x}_{n_{1}},\dots,\tilde{x}_{n_{k}}\}$. Now consider the term
+    \begin{align*}
+        E_{\tilde{x}\sim p}[c_{\theta}(\tilde{x};\mathcal{N})^{T}c_{p}(\tilde{x};\mathcal{N})] &= \sum_{\tilde{x} \in \mathcal{X}}p(\tilde{x})\sum_{i=1}^{\abs{\mathcal{N}(\tilde{x})}}c_{\theta}(\tilde{x};\mathcal{N})_{i}\left(\frac{p(\tilde{x}_{n_{i}}) - p(\tilde{x})}{p(\tilde{x})}\right) \\
+        &= \sum_{\tilde{x} \in \mathcal{X}}\sum_{i=1}^{\abs{\mathcal{N}(\tilde{x})}}c_{\theta}(\tilde{x};\mathcal{N})_{i}\left(\sum_{x \in \mathcal{X}}p^{*}(x)(q(\tilde{x}_{n_{i}}|x) - q(\tilde{x}|x)))\right) \\
+        &= \sum_{x \in \mathcal{X}}\sum_{\tilde{x} \in \mathcal{X}}p^{*}(x)q(\tilde{x}|x)\sum_{i=1}^{\abs{\mathcal{N}(\tilde{x})}}c_{\theta}(\tilde{x};\mathcal{N})_{i}\frac{q(\tilde{x}_{n_{i}}|x) - q(\tilde{x}|x)}{q(\tilde{x}|x)} \\
+        &= \sum_{x \in \mathcal{X}}\sum_{\tilde{x} \in \mathcal{X}}p^{*}(x)q(\tilde{x}|x)c_{\theta}(\tilde{x};\mathcal{N})^{T}c_{q(\tilde{x}|x)}(\tilde{x};\mathcal{N}) \\
+        &= E_{x \sim p, \tilde{x} \sim q(\cdot|x)}\left[c_{\theta}(\tilde{x};\mathcal{N})^{T}c_{q(\tilde{x}|x)}(\tilde{x};\mathcal{N})\right]
+    \end{align*}
+    Putting it back
+    \begin{align*}
+        \mathcal{L}_{D-CSM}(\theta) &= E_{\tilde{x} \sim p}\norm{c_{\theta}(\tilde{x};\mathcal{N})}^{2} - 2E_{x \sim p, \tilde{x} \sim q(\cdot|x)}\left[c_{\theta}(\tilde{x};\mathcal{N})^{T}c_{q(\tilde{x}|x)}(\tilde{x};\mathcal{N})\right] + E_{\tilde{x} \sim p}\norm{c_{p}(\tilde{x}; \mathcal{N})}^{2} \\
+        &= E_{x \sim p, \tilde{x} \sim q(\cdot|x)}\norm{c_{\theta}(\tilde{x};\mathcal{N}) - c_{q(\tilde{x}|x)}(\tilde{x};\mathcal{N})}^{2} + E_{\tilde{x} \sim p}\norm{c_{p}(\tilde{x}; \mathcal{N})}^{2} - E_{x \sim p, \tilde{x} \sim q(\cdot|x)}\norm{c_{q(\tilde{x}|x)}(\tilde{x};\mathcal{N})}^{2}
+    \end{align*}
+\end{proof}
+\noindent By the above theorem, we can see that optimal $\theta$ that minimizes $\mathcal{L}_{D-CSM}$ is the one that retrieves the conditional concrete score $q(\tilde{x}|x)$.
+\section{Implementation}
+In this section, I will discuss my thoughts or some questions I have when I'm implementing. \\
+\textbf{Update} : While implementing for 1D data, I had some doubts and couldn't move forward. I emailed the authors and waiting for their reply.
+\end{document}
