@@ -1,0 +1,67 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{amsthm}
+
+\doublespacing
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+\providecommand*{\lemmaautorefname}{Lemma}
+\providecommand*{\remarkautorefname}{Remark}
+
+\title{Diffusion with multiplicative noise corruption}
+\author{...}
+\date{23 October 2025}
+
+\begin{document}
+\maketitle
+Let's define the problem statement first. We want to train a diffusion model that can sample from data distribution $s(x_{0})$ where $x_{0} \in \mathbb{R}^{n}$. To do this, traditionally we are given $N$ samples that is $x_{0}^{(1)},x_{0}^{(2)},\dots,x_{0}^{(N)}$ sampled from $s$. To accomplish this task, diffusion models assume that data comes from parametric distribution $p_{\theta}(x)$ and find $\theta$ that maximizes the log likelihood that is
+\begin{align*}
+    \arg\max_{\theta} \sum_{i=1}^{N} \log p_{\theta}(x_{0}^{(i)})
+\end{align*}
+The problem here is that we don't have $x_{0}^{(1)}, \dots, x_{0}^{(N)}$ but their noisy versions. That is
+\begin{align*}
+    y_{0}^{(i)} = x_{0}^{(i)} \odot z
+\end{align*}
+We considered here the multiplicative noise model, where $z \in \mathbb{R}^{n}$ is lognormal random variable. That is
+\begin{align*}
+    z \sim \log \mathcal{N}(0, I)
+\end{align*}
+We assume that across each sample $z$ are drawn independently. Our goal remains same that is given noisy versions $y_{0}^{(1)},\dots,y_{0}^{(N)}$, can we train a diffusion model that can sample from $s$  ? To make life easier, let's assume that we only have one sample that is $x_{0}$. it's corresponding noisy measurement $y_{0}$, and noise be $z$. \\
+In normal diffusion model, we add noise to the noiseless data $x_{0}$ to get $x_{t}$. $x_{t}$ follows the conditional distribution
+\begin{align*}
+    q^{*}(x_{t}|x_{0}) = \mathcal{N}(x_{t}; \sqrt{\bar{\alpha}_{t}}x_{0}, (1 - \bar{\alpha}_{t})I)
+\end{align*}
+But here we don't have $x_{0}$ but we have $y_{0}$. The next question should be what noise should we add in $\bar{y}_{0}$ to get $\bar{x}_{t}$ such that the conditional is same or close as above ?
+\section{Supplementary Material}
+\begin{remark} \label{pdf-of-gamma-distribution}
+    The PDF of distribution $\text{Gamma}(\alpha, \beta)$ where $\alpha, \beta > 0$ is given by
+    \begin{align*}
+        q(z) = \frac{1}{\Gamma(\alpha)\beta^{\alpha}}z^{\alpha-1}e^{-\frac{z}{\beta}}, \quad z \geq 0
+    \end{align*}
+\end{remark}
+\end{document}

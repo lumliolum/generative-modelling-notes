@@ -1,0 +1,57 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[ruled,vlined]{algorithm2e}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Evolution Under Fokker Planck}
+\author{...}
+\date{4 March 2026}
+
+\begin{document}
+\maketitle
+Suppose we have following SDE in $d$ dimensions
+\begin{align*}
+    dx = \mu(x, t)dt + \sigma(x, t)dw
+\end{align*}
+where $\mu : \mathbb{R}^{d} \times \mathbb{R}_{+} \rightarrow \mathbb{R}^{d}$ and $\sigma : \mathbb{R}^{d} \times \mathbb{R}_{+} \to \mathbb{R}^{d \times k}$ and $w$ is $k$ dimensional brownian motion. Define the diffusion matrix as
+\begin{align*}
+    D : \mathbb{R}^{d} \times \mathbb{R}_{+} \to \mathbb{R}^{d \times d} \text{ where } D(x, t) = \frac{1}{2}\sigma(x, t)\sigma(x, t)^{\top}
+\end{align*}
+The fokker-planck equation for the above SDE is given by
+\begin{align*}
+    \frac{\partial p(x, t)}{\partial t} = -\sum_{i=1}^{d}\frac{\partial}{\partial x_{i}}[\mu_{i}(x, t)p(x, t)] + \sum_{i=1}^{d}\sum_{j=1}^{d}\frac{\partial^{2}}{\partial x_{i} \partial x_{j}}[D_{ij}(x, t)p(x, t)]
+\end{align*}
+Suppose we have smooth function $\phi : \mathbb{R}^{d} \to \mathbb{R}$ and we are interested to know $\frac{d}{dt}\mathbb{E}_{x_{t} \sim p(\cdot, t)}[\phi(x_{t})]$. Using fokker-planck we have
+\begin{align*}
+    \frac{d}{dt}\mathbb{E}_{x_{t} \sim p(\cdot, t)}[\phi(x_{t})] &= \int\phi(x_{t})\frac{dp(x_{t}, t)}{dt}dx_{t} \\
+    &= \int\phi(x_{t})\left(-\sum_{i=1}^{d}\frac{\partial}{\partial x_{i}}[\mu_{i}(x_{t}, t)p(x_{t}, t)] + \sum_{i=1}^{d}\sum_{j=1}^{d}\frac{\partial^{2}}{\partial x_{i} \partial x_{j}}[D_{ij}(x_{t}, t)p(x_{t}, t)]\right)dx_{t} \\
+    &= -\sum_{i=1}^{d}\int\phi(x_{t})\frac{\partial}{\partial x_{i}}[\mu_{i}(x_{t}, t)p(x_{t}, t)] + \sum_{i=1}^{d}\sum_{j=1}^{d}\int\phi(x_{t})\frac{\partial^{2}}{\partial x_{i} \partial x_{j}}[D_{ij}(x_{t}, t)p(x_{t}, t)]dx_{t} \\
+    &= \int\sum_{i=1}^{d}\frac{\partial \phi(x_{t})}{\partial x_{i}}\mu_{i}(x_{t}, t)p(x_{t}, t)dx_{t} + \int\sum_{i=1}^{d}\sum_{j=1}^{d}\frac{\partial^{2}\phi(x_{t})}{\partial x_{i}\partial x_{j}}D_{ij}(x_{t}, t)p(x_{t}, t)dx_{t} \\
+    &= \mathbb{E}_{x_{t} \sim p(\cdot, t)}\left[\nabla \phi(x_{t})^{\top}\mu(x_{t}, t)\right] + \mathbb{E}_{x_{t} \sim p(\cdot, t)}\left[\text{tr}\left(\nabla^{2}\phi(x_{t},t)^{\top}D(x_{t}, t)\right)\right]
+\end{align*}
+\end{document}

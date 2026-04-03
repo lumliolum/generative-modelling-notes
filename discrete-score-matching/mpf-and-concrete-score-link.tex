@@ -1,0 +1,149 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[ruled,vlined]{algorithm2e}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Minimum Probability Flow and Concrete Score}
+\author{...}
+\date{20 December 2025}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+In this document, I'm trying to see if we derive concrete score matching objective starting from minimum probability flow. 
+\subsection{MPF}
+Let's first derive the objective function of MPF. The idea is to use taylor expansion around $0$ as $\epsilon$ is very small. We have
+\begin{align*}
+    K(\theta) &= D_{KL}(p^{(0)}||p^{\epsilon}(\theta)) \\
+    &= D_{KL}(p^{(0)}||p^{(0)}) + \epsilon\frac{\partial}{\partial t}D_{KL}(p^{(0)}||p^{(t)}(\theta)) \Bigg|_{t=0} \\
+    &= \epsilon \frac{\partial}{\partial t}\sum_{i \in \mathcal{D}}p^{(0)}_{i}\log \frac{p^{(0)}_{i}}{p^{(t)}_{i}(\theta)}\Bigg|_{t=0} \\
+    &= -\epsilon \sum_{i \in \mathcal{D}}\frac{p_{i}^{(0)}}{p^{(t)}_{i}(\theta)}\frac{\partial p^{(t)}(\theta)}{\partial t}\Bigg|_{t=0} \\
+    &= -\epsilon \sum_{i \in \mathcal{D}}\frac{\partial p^{(0)}_{i}(\theta)}{\partial t}
+\end{align*}
+According to kolmogorov forward equation, we have
+\begin{align*}
+    \frac{\partial p_{i}^{(0)}(\theta)}{\partial t} &= \sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)p_{j}^{(0)}
+\end{align*}
+Putting it back we have
+\begin{align*}
+    K(\theta) &= -\epsilon \sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)p_{j}^{(0)} \\
+    &= -\epsilon\left(\sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{S}, j \neq i}\Gamma_{ij}(\theta)p_{j}^{(0)} + \Gamma_{ii}(\theta)p_{i}^{(0)}\right) \\
+    &= -\epsilon\left(\sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{S}, j \neq i}\Gamma_{ij}(\theta)p_{j}^{(0)} - \sum_{i \in \mathcal{D}}p_{i}^{(0)}\sum_{j \in \mathcal{S}, j \neq i}\Gamma_{ji}(\theta)\right)
+\end{align*}
+We know that $p^{(0)}$ is empirical distribution or data distribution and it is assumed that $p^{(0)}_{i} = 0$ for states $i \notin \mathcal{D}$. For states $i \in \mathcal{D}$, we have $p_{i}^{(0)} = \frac{1}{\mathcal{D}}$. Putting it back, we have
+\begin{align*}
+    K(\theta) &= -\frac{\epsilon}{\abs{\mathcal{D}}}\left(\sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{D}, j \neq i}\Gamma_{ij}(\theta) - \sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{S}, j \neq i}\Gamma_{ji}(\theta)\right)
+\end{align*}
+For any $i \in \mathcal{D}$, the set $S \setminus \{i\}$ in second term can be rearranged. The idea is that we can write $\mathcal{S} = \mathcal{D} \cup \mathcal{D}^{c}$ which means $\mathcal{S} \setminus \{i\} = (\mathcal{D} \setminus \{i\}) \cup \mathcal{D}^{c}$. So we have
+\begin{align*}
+    K(\theta) = -\frac{\epsilon}{\abs{\mathcal{D}}}\left(\sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{D}, j \neq i}\Gamma_{ij}(\theta) - \sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{D}, j \neq i}\Gamma_{ji}(\theta) - \sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{D}^{c}}\Gamma_{ji}(\theta)\right)
+\end{align*}
+The first two gets canceled because they contain the same terms, so we have
+\begin{align*}
+    K(\theta) &= \frac{\epsilon}{\abs{\mathcal{D}}}\sum_{i \in \mathcal{D}}\sum_{j \in \mathcal{D}^{c}}\Gamma_{ji}(\theta) \\
+    &= \frac{\epsilon}{\abs{\mathcal{D}}}\sum_{i \notin \mathcal{D}}\sum_{j \in \mathcal{D}}\Gamma_{ij}(\theta)
+\end{align*}
+This completes the derivation given in the original paper. Observe that in the derivation, $\in \mathcal{D}$ and $\notin \mathcal{D}$ came only because $p_{j}^{(0)} = 0$ for states $j$ that are not present in $\mathcal{D}$. I will be doing the above derivation once again which is somewhat different than  what we did before, but I'm hoping this will help us.
+\subsection{MPF - Different Try}
+Suppose we have a distribution $p^{*}$ over a finite state space $\mathcal{S}$ and set of model distributions parameterized by $\theta$ given by $\{p_{\theta} : \theta \in \Theta\}$. What we are interested is to find a $\theta$ that is "close" to $p^{*}$. To do this task, what MPF does is define a CTMC starting from $p^{*}$ and $p_{\theta}$ to be it's stationary distribution. Denote
+\begin{align*}
+    p^{(0)} = p^{*} \quad \& \quad p^{(\infty)} = p^{\theta}
+\end{align*}
+Observe that for each $\theta \in \Theta$, we have defined a CTMC. The transition matrix $\Gamma$ is chosen such that $p^{(\infty)} = p_\theta$. The dynamics or master equation for any $\theta \in \Theta$ is given by
+\begin{align*}
+    \frac{\partial p_{i}^{(t)}}{\partial t} &= \sum_{j \in \mathcal{S}, j \neq i}\Gamma_{ij}(\theta)p_{j}^{(t)} - \sum_{j \in \mathcal{S}, j \neq i}\Gamma_{ji}(\theta)p_{i}^{(t)}
+\end{align*}
+Our objective function is (taylor expansion of order $2$ around $t = 0$)
+\begin{align*}
+    K(\theta) = D_{KL}(p^{(0)}||p^{(\epsilon)}) \approx D_{KL}(p^{(0)}||p^{(0)}) + \epsilon \frac{\partial}{\partial t}D_{KL}(p^{(0)}||p^{(t)}) \Bigg|_{t=0} + \frac{\epsilon^2}{2}\frac{\partial^{2}}{\partial t^{2}}D_{KL}(p^{(0)}||p^{(t)})\Bigg|_{t=0}
+\end{align*}
+Partial derivative at any time $t$ is given by
+\begin{align*}
+    \frac{\partial}{\partial t}D_{KL}(p^{(0)} || p^{(t)}) &= -\sum_{i \in \mathcal{S}}\frac{p_{i}^{(0)}}{p_{i}^{(t)}}\frac{\partial p_{i}^{(t)}}{\partial t} \\
+    &= -\sum_{i \in \mathcal{S}} \frac{p_{i}^{(0)}}{p_{i}^{(t)}}\sum_{j \in \mathcal{S}} \Gamma_{ij}(\theta)p_{j}^{(t)} \\
+    &= -\sum_{i \in \mathcal{S}}p_{i}^{(0)} \sum_{j \in \mathcal{S}} \Gamma_{ij}(\theta)\frac{p^{(t)}_{j}}{p_{i}^{(t)}}
+\end{align*}
+Now, we will take second derivative with respect to $t$, we have
+\begin{align*}
+    \frac{\partial^{2}}{\partial t^{2}}D_{KL}(p^{(0)} || p^{(t)}) &= -\sum_{i \in \mathcal{S}}p_{i}^{(0)}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta) \frac{p_{i}^{(t)}\frac{\partial p_{j}^{(t)}}{\partial t} - p_{j}^{(t)}\frac{\partial p_{i}^{(t)}}{\partial t}}{\left(p_{i}^{(t)}\right)^{2}}
+\end{align*}
+Evaluating second derivative at $t = 0$, we have
+\begin{align*}
+    \frac{\partial^{2}}{\partial t^{2}}D_{KL}(p^{(0)} || p^{(t)}) \Bigg|_{t=0} &= -\sum_{i \in \mathcal{S}}\frac{1}{p_{i}^{(0)}}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)\left(p_{i}^{(0)}\frac{\partial p_{j}^{(0)}}{\partial t} - p_{j}^{(0)}\frac{\partial p_{i}^{(0)}}{\partial t}\right) \\
+    &= \sum_{i \in \mathcal{S}}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)\frac{p_{j}^{(0)}}{p_{i}^{(0)}}\frac{\partial p_{i}^{(0)}}{\partial t} - \sum_{i \in \mathcal{S}}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)\frac{\partial p_{j}^{(0)}}{\partial t}
+\end{align*}
+Let's see what will happen to the first term
+\begin{align*}
+     \mathcal{F}_{1} &= \sum_{i \in \mathcal{S}}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)\frac{p_{j}^{(0)}}{p_{i}^{(0)}}\frac{\partial p_{i}^{(0)}}{\partial t} \\
+     &= \sum_{i \in \mathcal{S}}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)\frac{p_{j}^{(0)}}{p_{i}^{(0)}}\sum_{k \in \mathcal{S}}\Gamma_{ik}(\theta)p_{k}^{(0)} \\
+     &= \sum_{i \in \mathcal{S}}\frac{1}{p_{i}^{(0)}}\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)p_{j}^{(0)}\sum_{k \in \mathcal{S}}\Gamma_{ik}(\theta)p_{k}^{(0)} \\
+     &= \sum_{i \in \mathcal{S}}\frac{1}{p_{i}^{(0)}}\left(\sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)p_{j}^{(0)}\right)^{2}
+\end{align*}
+    
+\newpage
+\subsection{MPF - Different Try - V1}
+Suppose we have a distribution $p^{*}$ over a finite state space $\mathcal{S}$ and set of model distributions parameterized by $\theta$ given by $\{p_{\theta} : \theta \in \Theta\}$. What we are interested is to find a $\theta$ that is "close" to $p^{*}$. To do this task, what MPF does is define a CTMC starting from $p^{*}$ and $p_{\theta}$ to be it's stationary distribution. Denote
+\begin{align*}
+    p^{(0)} = p^{*} \quad \& \quad p^{(\infty)} = p^{\theta}
+\end{align*}
+Observe that for each $\theta \in \Theta$, we have defined a CTMC. The transition matrix $\Gamma$ is chosen such that $p^{(\infty)} = p_\theta$. The dynamics or master equation for any $\theta \in \Theta$ is given by
+\begin{align*}
+    \frac{\partial p_{i}^{(t)}}{\partial t} &= \sum_{j \in \mathcal{S}}\Gamma_{ij}(\theta)p_{j}^{(t)}
+\end{align*}
+The objective function (by taylor expansion around $0$)
+\begin{align*}
+    K(\theta) &= D_{KL}(p^{(0)} || p^{\epsilon}(\theta
+    )) \\
+    &= \epsilon\sum_{i \in \mathcal{S}}p^{(0)}_{i}\frac{\partial}{\partial t}\log \frac{p_{i}^{(0)}}{p_{i}^{(t)}} \Bigg|_{t=0} \\
+    &= -\epsilon \sum_{i \in \mathcal{S}}\frac{p_{i}^{(0)}}{p_{i}^{(t)}}\frac{\partial p_{i}^{(t)}}{\partial t}\Bigg|_{t=0} \\
+    &= -\epsilon\sum_{i \in \mathcal{S}}\frac{\partial p^{(0)}_{i}}{\partial t} \\
+    &= -\epsilon\sum_{i \in \mathcal{S}}\left(\sum_{j \neq i}\Gamma_{ij}(\theta)p^{(0)}_{j} - \sum_{j \neq i}\Gamma_{ji}(\theta)p_{i}^{(0)}\right) \\
+    &= \epsilon\left(\sum_{i \in \mathcal{S}}p_{i}^{(0)}\sum_{j \neq i}\Gamma_{ji}(\theta) - \sum_{i \in \mathcal{S}}\sum_{j \neq i}\Gamma_{ij}(\theta)p_{j}^{(0)}\right) \\
+    &= \epsilon\left(\sum_{i \in \mathcal{S}}p_{i}^{(0)}\sum_{j \neq i}\Gamma_{ji}(\theta) - \sum_{j \in \mathcal{S}}p_{j}^{(0)}\sum_{i \neq j}\Gamma_{ij}(\theta)\right)
+\end{align*}
+According to MPF notation, $\Gamma_{ji}$ denotes the transition from $i$ to $j$ and is defined by
+\begin{align*}
+    \Gamma_{ji} = g_{ji}e^{(E_{i}(\theta) - E_{j}(\theta))}
+\end{align*}
+Suppose the neighborhood graph induced by $p^{*}$ is given $\mathcal{N}$, so $g_{ji} = 1$ if $j \in \mathcal{N}(i)$. Similarly take $E_{i}(\theta) = -\log p_{i}(\theta)$, then we have
+\begin{align*}
+    \Gamma_{ji} = \left\{\begin{array}{cc}
+         \frac{p_{j}(\theta)}{p_{i}(\theta)} & \text{if } j \in \mathcal{N}(i)\\
+         0 & \text{otherwise}
+    \end{array}\right\}
+\end{align*}
+So we have $\Gamma_{ji} = c_{p_{\theta}}(i;\mathcal{N})_{j} + 1$ where $c_{p_{\theta}}$ represents the concrete score. The first term will be
+\begin{align*}
+    \sum_{i \in \mathcal{S}}p_{i}^{(0)}\sum_{j \neq i}\Gamma_{ji}(\theta) &= \sum_{i \in \mathcal{S}}p_{i}^{(0)}\sum_{j \in \mathcal{N}(i)}c_{p_{\theta}}(i;\mathcal{N})_{j} + \sum_{i \in \mathcal{S}}p_{i}^{(0)}\abs{\mathcal{N}(i)}
+\end{align*}
+Now we have to think about second term. For a fixed $j$
+\end{document}

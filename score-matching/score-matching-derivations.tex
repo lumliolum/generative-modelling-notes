@@ -136,11 +136,11 @@ We define denoising score matching as
 \begin{align*}
     L_{DSM\sigma}(\theta) = E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{s_{\theta}(\tilde{x}) - \nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x}|x)}^{2}\right]
 \end{align*}
-So the relation between these two is
+Note that above expectation $E_{x,\tilde{x} \sim p_{\sigma}(x, \tilde{x})}$ can also be written as $E_{x \sim p(x), \tilde{x} \sim p_{\sigma}(\tilde{x}|x)}$. So the relation between these two is
 \begin{align*}
     L_{ESM\sigma}(\theta) = L_{DSM\sigma}(\theta) + \left(E_{\tilde{x} \sim p_{\sigma}(\tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x})}^{2}\right] - E_{(x, \tilde{x}) \sim p_{\sigma}(x, \tilde{x})}\left[\norm{\nabla_{\tilde{x}}\log p_{\sigma}(\tilde{x}|x)}^{2}\right]\right)
 \end{align*}
-Note that the term in the brackets is independent of $\theta$ which means that $L_{ESM\sigma}, L_{DSM\sigma}$ both are same when we try to optimize with respect to $\theta$. So the idea is that if we are trying to estimate the score of noisy data ($\nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x})$ then it is equivalent to learn the score of conditional density $\nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x}|x)$. The content of this section is taken from the paper by P Vincent.
+Note that the term in the brackets is independent of $\theta$ which means that $L_{ESM\sigma}, L_{DSM\sigma}$ both are same when we try to optimize with respect to $\theta$. So the idea is that if we are trying to estimate the score of noisy data $\nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x})$ then it is equivalent to learn the score of conditional density $\nabla_{\tilde{x}} \log p_{\sigma}(\tilde{x}|x)$. The content of this section is taken from the paper by P Vincent.
 \section{Noise Conditioned Score Networks}
 The score matching can be done easily if we perturb data. One advantage of perturbation is that score estimation will be easier in low density regions. Once we estimate score correctly in low density regions, langevin dynamics is more accurate. But if we perturb our data, we are basically learning score of perturbed data and not the original data. \\
 There is some sort of tension here that is we should add less noise, so the score we are learning is close to score of original data but if we add less noise then we estimation of score in low density regions becomes difficult. Because of this people have proposed noise conditioned score networks where basically the idea is perturb the data with different noise levels. \\
@@ -210,15 +210,15 @@ Let's shift the focus to another problem that is denoising. Suppose we added noi
 where $\epsilon \sim \mathcal{N}(0, I)$. Suddenly I am interested to find the score of $y$. One may ask why ?, and I may answer that if you do answer this question, then it will give you more insight on our original problem which is score matching for $x$. Then one can ponder why did you ask specific question in first place ? Did you had a hunch that solving it will give more insight on our original problem. The answer is "no" and I think this is what takes people years that is asking the right question and linking the answer to our original problem. Also for more thing I want to point is that I don't think people asked the question of "get the score of $y$". For illustration purpose I gave this argument. \\
 The score of $y$ will be
 \begin{align*}
-    \nabla_{y} \log p(y) &= \frac{1}{p(y)}\nabla_{y} p(y) \\
-    &= \frac{1}{p(y)} \nabla_{y} \left(\int p(y|x)p(x)\text{d}x\right) \\
-    &= \frac{1}{p(y)} \int p(x)\nabla_{y}p(y|x)\text{d}x \\
-    &= \frac{1}{p(y)}\int p(x) \nabla_{y}\left(\frac{1}{(2\pi)^{\frac{n}{2}}\sigma}e^{-\frac{1}{2\sigma^{2}}\norm{y - x}^{2}}\right) \text{d}x \\
-    &= \frac{1}{\sigma^{2}p(y)}\int p(x)p(y|x)(x-y) \text{d}x \\
+    \nabla_{y} \log p_{\sigma}(y) &= \frac{1}{p_{\sigma}(y)}\nabla_{y} p_{\sigma}(y) \\
+    &= \frac{1}{p_{\sigma}(y)} \nabla_{y} \left(\int p_{\sigma}(y|x)p(x)\text{d}x\right) \\
+    &= \frac{1}{p_{\sigma}(y)} \int p(x)\nabla_{y}p_{\sigma}(y|x)\text{d}x \\
+    &= \frac{1}{p_{\sigma}(y)}\int p(x) \nabla_{y}\left(\frac{1}{(2\pi)^{\frac{n}{2}}\sigma}e^{-\frac{1}{2\sigma^{2}}\norm{y - x}^{2}}\right) \text{d}x \\
+    &= \frac{1}{\sigma^{2}p_{\sigma}(y)}\int p(x)p_{\sigma}(y|x)(x-y) \text{d}x \\
     &= \frac{1}{\sigma^{2}}\int p(x|y)(x-y) \text{d}x \\
     &= \frac{1}{\sigma^{2}}\left(\int xp(x|y) \text{d}x - y\int p(x|y) \text{d}x \right) \\
     &= \frac{1}{\sigma^{2}}\left(E[X|Y] - y\right)
-    \end{align*}
+\end{align*}
 This formulae according to my knowledge is called as tweedie's formulae. What is $E[X|Y] ?$. This is MMSE denoiser that takes $y$ (noisy data) and gives out $x$ (original data). So if we replace conditional expectation with a denoiser $D(y)$ (assuming that our denoiser represents conditional  expectation which doesn't happen at all in real life), then we get
 \begin{align*}
     \nabla_{y} \log p(y) \approx \frac{1}{\sigma^{2}}(D(y) - y)

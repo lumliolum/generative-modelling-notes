@@ -38,11 +38,11 @@
 \begin{document}
 \maketitle
 \section{Introduction}
-This document is not self contained that is it assumes you know this and readings things once again. If you reading DDPM first time, then this is not the good place to start with. We want to train a diffusion model that can sample from data distribution $s(x_{0})$ where $x_{0} \in \mathbb{R}^{D}$. To do this, traditionally we are given $N$ samples that is $x_{0}^{(1)},x_{0}^{(2)},\dots,x_{0}^{(N)}$ sampled from $s$. To accomplish this task, diffusion models assume that data comes from parametric distribution $p_{\theta}(x)$ and find $\theta$ that maximizes the likelihood that is
+This document is not self contained that is it assumes you know DDPM and readings things once again. If you reading DDPM first time, then this is not the good place to start with. We want to train a diffusion model that can sample from data distribution $s(x_{0})$ where $x_{0} \in \mathbb{R}^{D}$. To do this, traditionally we are given $N$ samples that is $x_{0}^{(1)},x_{0}^{(2)},\dots,x_{0}^{(N)}$ sampled from $s$. To accomplish this task, diffusion models assume that data comes from parametric distribution $p_{\theta}(x)$ and find $\theta$ that maximizes the likelihood that is
 \begin{align*}
     \arg\max_{\theta} \sum_{i=1}^{N} \log p_{\theta}(x_{0}^{(i)})
 \end{align*}
-We take $p_{\theta}$ to be a markov chain. To be more precise, suppose $x^{(i)}_{1}, \dots, x^{(i)}_{T}$ denotes the latent variables for $i$'th sample, then we assume that $p_{\theta}(x^{(i)}_{T}) = \mathcal{N}(0, I)$ and $p_{\theta}(x^{(i)}_{t-1}|x^{(i)}_{t}) = \mathcal{N}(x_{t-1}^{(i)}; \mu_{\theta}(x^{(i)}_{t},t), \Sigma_{\theta}(x^{(i)}_{t}, t))$ where $\mu_{\theta}, \Sigma_{\theta}$ denotes the mean and covariance. So as per assumption of diffusion models, it says that to generate a sample $x_{0}$ from $s$, someones generates a sample $x_{T}$ from $\mathcal{N}(0, I)$, then goes to generate $x_{t-1}$ from the conditional $\mathcal{N}(x_{t-1}^{(i)}; \mu_{\theta}(x^{(i)}_{t},t), \Sigma_{\theta}(x^{(i)}_{t}, t))$ till we get $x_{0}$. We will expand more on this in next section. \\
+We take $p_{\theta}$ to be a markov chain. To be more precise, suppose $x^{(i)}_{1}, \dots, x^{(i)}_{T}$ denotes the latent variables for $i$'th sample, then we assume that $p_{\theta}(x^{(i)}_{T}) = \mathcal{N}(0, I)$ and $p_{\theta}(x^{(i)}_{t-1}|x^{(i)}_{t}) = \mathcal{N}(x_{t-1}^{(i)}; \mu_{\theta}(x^{(i)}_{t},t), \Sigma_{\theta}(x^{(i)}_{t}, t))$ where $\mu_{\theta}, \Sigma_{\theta}$ denotes the mean and covariance. So as per assumption of diffusion models, it says that to generate a sample $x_{0}$ from $p_{\theta}$, someones generates a sample $x_{T}$ from $\mathcal{N}(0, I)$, then goes to generate $x_{t-1}$ from the conditional $\mathcal{N}(x_{t-1}^{(i)}; \mu_{\theta}(x^{(i)}_{t},t), \Sigma_{\theta}(x^{(i)}_{t}, t))$ till we get $x_{0}$. But then that someone doesn't give us $x_{T},\dots,x_{1}$ but they give only $x_{0}$. This is how we observe $x_{0}$. We will expand more on this in  coming sections. \\
 To make things easier from now on, we will assume that we only have one example denoted by $x_{0}$ and it's corresponding latent variables as $x_{1},\dots,x_{T}$. The log likelihood can't be maximized that easily because
 \begin{align*}
     \log p_{\theta}(x) &= \log \int p_{\theta}(x_{0},\dots,x_{T})\text{d}x_{1},\dots,\text{d}x_{T} \\
@@ -51,7 +51,8 @@ To make things easier from now on, we will assume that we only have one example 
 the integral is intractable (In case where the conditional $x_{t-1}|x_{t}$ mean is linear in $x_{t}$, then integral has closed form solution. Check PRML book section - 2.113) and because of this calculating the gradient with respect to $\theta$ is also problematic. To circumvent this, we will take the motivation of EM algorithm where instead of maximizing the likelihood, we maximize the evidence lower bound (ELBO). Let's see what it is first, but there also we will face a problem. \\
 Suppose $q$ is any valid distribution over the latents $x_{1},\dots,x_{T}$, then log-likelihood can be written as
 \begin{align*}
-    \log p_{\theta}(x_{0}) &= \int q(x_{1},\dots,x_{T})\log \frac{p_{\theta}(x_{0},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\text{d}x_{1}\dots\text{d}x_{T} \\
+    \log p_{\theta}(x_{0}) &= \log \frac{p_{\theta}(x_{0},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T} | x_{0})}\\
+    &= \int q(x_{1},\dots,x_{T})\log \frac{p_{\theta}(x_{0},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\text{d}x_{1}\dots\text{d}x_{T} \\
     &= \int q(x_{1},\dots,x_{T})\log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\frac{q(x_{1},\dots,x_{T})}{q(x_{1},\dots,x_{T})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
     &=  \int q(x_{1},\dots,x_{T}) \log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{q(x_{1},\dots,x_{T})}\right) \text{d}x_{1}\dots\text{d}x_{T} + \int q(x_{1},\dots,x_{T})\log \left(\frac{q(x_{1},\dots,x_{T})}{p_{\theta}(x_{1},\dots,x_{T}|x_{0})}\right)\text{d}x_{1}\dots\text{d}x_{T}
 \end{align*}
@@ -74,8 +75,8 @@ where $q$ is any valid joint distribution over the latent variables. Here, I wil
         \begin{align*}
             p_{\theta}(x_{t-1} | x_{t})  = \mathcal{N}(x_{t-1}; \mu_{\theta}(x_{t}, t), \Sigma_{\theta}(x_{t}, t))
         \end{align*}
-    The $\theta$ is the parameter of the model that we are trying to estimate. Observe that $\mu$ and $\Sigma$ are functions that takes $x_{t}, t$ as inputs. Something to think is, do we need to give $t$ as input or can we make it independent of $t$. Usually these functions are approximated by neural net but these are implementation details. This is also called as reverse process (that is starting from latent, we get data).
-    \item The distribution $q$ which in case of EM is chosen as posterior $p(x_{1},\dots,x_{T} | x_{0})$ is approximated by markov chain. As this is the approximation of posterior, we want it to be dependent on $x_{0}$. We write 
+    The $\theta$ is the parameter of the model that we are trying to estimate. Observe that $\mu$ and $\Sigma$ are functions that takes $x_{t}, t$ as inputs. This is also called as reverse process (that is starting from latent, we get data). Something to think is, do we need to give $t$ as input for $\mu_{\theta}, \Sigma_{\theta}$ or can we make it independent of $t$. Usually these functions are approximated by neural net but these are implementation details.
+    \item The distribution $q$ (which in case of EM is chosen as posterior $p(x_{1},\dots,x_{T} | x_{0})$) is approximated by markov chain. As this is the approximation of posterior, we want it to be dependent on $x_{0}$. We write 
         \begin{align*}
             q(x_{1},\dots,x_{T}) &= q(x_{1})q(x_{2} | x_{1})\dots q(x_{T} | x_{T-1}) \\
             &= q(x_{1})\prod_{t=2}^{T}q(x_{t} | x_{t-1})
@@ -98,11 +99,12 @@ where $q$ is any valid joint distribution over the latent variables. Here, I wil
         \end{align*}
     where $\beta_{1},\dots,\beta_{T} \in \mathbb{R}_{+}$. Observe carefully that by change of notation, we have implicitly defined a distribution $q(x_{0})$ which we don't know as of now. For our analysis we will not be needing any assumption on this distribution (If we need $q(x_{0})$ then we are doing something wrong). Note that there are no learnable parameters for $q$ unlike VAE.
 \end{enumerate}
-In this case, the ELBO will be
+Even though we mentioned the assumptions of densities in forward and backward, the derivation of ELBO that we will do, will not substitute these densities till the end and will be general. The ELBO will be
 \begin{align*}
     L = \int q(x_{1},\dots,x_{T} | x_{0}) \log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{q(x_{1},\dots,x_{T} | x_{0})}\right)\text{d}x_{1}\dots\text{d}x_{T}
 \end{align*}
-We have write to this somehow in terms where we can analytically compute (If there are some terms which we can't compute, then we will approximate using monte carlo estimates) and this procedure is usually called as variance reduction. In the above expression, there will be a term
+Generally one can estimate $L$ (using monte carlo methods) in this form. In higher dimensions, one requires high number of samples to approximate this.  Now our goal is to rewrite this expression in a form where as many terms as possible can be computed analytically. For the remaining terms that cannot be evaluated exactly, we approximate the corresponding expectations using Monte Carlo estimates. In practice, this often involves rearranging the expression so that the stochastic part of the estimator has lower variance. Such reformulations are commonly referred to as \emph{variance reduction} techniques, since they allow us to obtain more stable estimates with fewer samples. Also, at the end, one has to see if they can estimate gradient of $L$ with respect $\theta$ as well. \\
+In the above expression, there will be a term (Just assume that this term comes in future and understand how to handle it)
 \begin{align*}
     \int q(x_{1},\dots,x_{T} | x_{0}) \log(p(x_{T})) \text{d}x_{1}\dots\text{d}x_{T}
 \end{align*}
@@ -110,7 +112,7 @@ If we decompose $q$ in usual way, we will get
 \begin{align*}
     \int q(x_{1} | x_{0}) q(x_{2} | x_{1}) \dots q(x_{T} | x_{T-1}) \log (p(x_{T})) \text{d}x_{1}\dots\text{d}x_{T}
 \end{align*}
-and we can't marginalize with any variables. To make things easy, we will do the following
+and we can't move forward. To make things easy, we will do the following
 \begin{align*}
     \int q(x_{T} | x_{0})q(x_{T-1} | x_{T}, x_{0}) \dots q(x_{1} | x_{2}, \dots, x_{T}, x_{0}) \log p(x_{T}) \text{d}x_{1}\dots\text{d}x_{T}
 \end{align*}
@@ -118,7 +120,7 @@ and here we can easily marginalize that is $\int q(x_{1} | x_{2},\dots,x_{T}, x_
 \begin{align*}
     \int q(x_{1},\dots,x_{T} | x_{0}) \log(p(x_{T})) \text{d}x_{1}\dots\text{d}x_{T} = \int q(x_{T} | x_{0}) \log p(x_{T}) \text{d}x_{T}
 \end{align*}
-So we will write ELBO as
+This kind of marginalization is used in the following steps as well. I will not be doing explicit steps every time. Consider the ELBO once again and we arrange it as follows
 \begin{align*}
     L &= \int q(x_{1},\dots,x_{T} | x_{0}) \log \left(\frac{p_{\theta}(x_{0},\dots,x_{T})}{q(x_{1},\dots,x_{T} | x_{0})}\right)\text{d}x_{1}\dots\text{d}x_{T} \\
     &= \int q(x_{1},\dots,x_{T}|x_{0})\log \left(\frac{p(x_{T}) \prod_{t=1}^{T} p_{\theta}(x_{t-1}|x_{t})}{q(x_{T}|x_{0})\prod_{t=2}^{T}q(x_{t-1}|x_{t},\dots,x_{T},x_{0})}\right) \text{d}x_{1}\dots\text{d}x_{T} \\
@@ -187,9 +189,15 @@ Now we need to calculate $q(x_{t-1}|x_{t}, x_{0})$ which is
 \begin{align*}
     q(x_{t-1}|x_{t}, x_{0}) &= \frac{q(x_{t-1},x_{t}|x_{0})}{q(x_{t}|x_{0})} \\
     &= \frac{q(x_{t-1}|x_{0})q(x_{t}|x_{t-1})}{q(x_{t}|x_{0})} \\
-    &= \frac{\mathcal{N}(x_{t-1};\sqrt{\bar{\alpha}_{t-1}}x_{0},(1 - \bar{\alpha}_{t-1})I)\mathcal{N}(x_{t}; \sqrt{\alpha_{t}}x_{t-1}, (1-\alpha_{t})I)}{\mathcal{N}(x_{t}; \sqrt{\bar{\alpha}_{t}}x_{0}, (1 - \bar{\alpha}_{t})I)}
+    &= \frac{\mathcal{N}(x_{t-1};\sqrt{\bar{\alpha}_{t-1}}x_{0},(1 - \bar{\alpha}_{t-1})I)\mathcal{N}(x_{t}; \sqrt{\alpha_{t}}x_{t-1}, (1-\alpha_{t})I)}{\mathcal{N}(x_{t}; \sqrt{\bar{\alpha}_{t}}x_{0}, (1 - \bar{\alpha}_{t})I)} \\
+    &= \frac{\frac{1}{(2\pi)^{\frac{d}{2}}(1 - \bar{\alpha}_{t-1})^{d}}e^{-\frac{(x_{t-1} - \sqrt{\bar{\alpha}_{t-1}}x_{0})^{\top}(x_{t-1} - \sqrt{\bar{\alpha}_{t-1}}x_{0})}{2(1 - \bar{\alpha}_{t-1})}}\frac{1}{(2\pi)^{\frac{d}{2}}(1 - \alpha_{t})^{d}}e^{-\frac{(x_{t} - \sqrt{\alpha_{t}}x_{t-1})^{\top}(x_{t} - \sqrt{\alpha_{t}}x_{t-1})}{2(1 - \alpha_{t})}}}{\frac{1}{(2\pi)^{\frac{d}{2}}(1 - \bar{\alpha}_{t})^{d}}e^{-\frac{(x_{t} - \sqrt{\bar{\alpha}_{t}}x_{0})^{\top}(x_{t} - \sqrt{\bar{\alpha}_{t}}x_{0})}{2(1 - \bar{\alpha}_{t})}}} \\
+    &= \frac{1}{(2\pi)^{\frac{d}{2}}}\left(\frac{1 - \bar{\alpha}_{t}}{(1 - \bar{\alpha}_{t - 1})(1 - \alpha_{t})}\right)^{d}e^{\frac{(x_{t} - \sqrt{\bar{\alpha}_{t}}x_{0})^{\top}(x_{t} - \sqrt{\bar{\alpha}_{t}}x_{0})}{2(1 - \bar{\alpha}_{t})} -\frac{(x_{t-1} - \sqrt{\bar{\alpha}_{t-1}}x_{0})^{\top}(x_{t-1} - \sqrt{\bar{\alpha}_{t-1}}x_{0})}{2(1 - \bar{\alpha}_{t-1})} - \frac{(x_{t} - \sqrt{\alpha_{t}}x_{t-1})^{\top}(x_{t} - \sqrt{\alpha_{t}}x_{t-1})}{2(1 - \alpha_{t})}}
 \end{align*}
-As are all gaussian, we will get distribution $q(x_{t-1}|x_{t},x_{0})$ also gaussian. I recommend to check the proof given in stanley chan tutorial (it's really good) to calculate the mean and covariance for $q(x_{t-1}|x_{t},x_{0})$. It will be ($2 \leq t \leq T$)
+Observe that the expression inside exponential is quadratic in $x_{t-1}$. So $q(x_{t-1} | x_{t}, x_{0})$ is gaussian. To find the mean, what one can do is take the gradient with $x_{t-1}$ and equate it to $0$ and solve for $x_{t-1}$. Similarly, if we take hessian, then we get covariance matrix inverse. We get
+\begin{align*}
+    -\frac{x_{t-1} - \sqrt{\bar{\alpha}_{t-1}}x_{0}}{1 - \bar{\alpha}_{t-1}} - \frac{\sqrt{\alpha_{t}}(\sqrt{\alpha_{t}}x_{t-1} - x_{t})}{1 - \alpha_{t}} = 0 \implies \text{mean} = \frac{(1 - \bar{\alpha}_{t-1})\sqrt{\alpha_{t}}}{1 - \bar{\alpha}_{t}}x_{t} + \frac{(1 - \alpha_{t})(\sqrt{\bar{\alpha}_{t-1}})}{1 - \bar{\alpha}_{t}}x_{0}
+\end{align*}
+So we have ($2 \leq t \leq T$)
 \begin{align*}
     q(x_{t-1}|x_{t},x_{0}) = \mathcal{N}(x_{t-1}; \mu_{q}(x_{t},x_{0}), \Sigma_{q}(x_{t},x_{0}))
 \end{align*}
@@ -258,7 +266,7 @@ This implies
 \end{align*}
 The ELBO if we predict noise will be
 \begin{align*}
-    L = -\sum_{t=1}^{T}E_{q(x_{t}|x_{0})}\left[\frac{1}{2\sigma_{t}^{2}}\frac{(1 - \alpha_{t})^{2}}{\bar{\alpha}_{t}(1 - \bar{\alpha}_{t})}\norm{\hat{\epsilon}_{\theta}(x_{t}, t) - \epsilon}^{2}\right]
+    L = -\sum_{t=1}^{T}E_{q(x_{t}|x_{0})}\left[\frac{1}{2\sigma_{t}^{2}}\frac{(1 - \alpha_{t})^{2}}{\alpha_{t}(1 - \bar{\alpha}_{t})}\norm{\hat{\epsilon}_{\theta}(x_{t}, t) - \epsilon}^{2}\right]
 \end{align*}
 Authors call the above version of ELBO as weighted variational objective. The unweighted version (simple) will be
 \begin{align*}
@@ -271,6 +279,5 @@ The inference is simple that is we start with $x_{T} \sim \mathcal{N}(0, I)$ and
     &= \frac{1}{\sqrt{\alpha_{t}}}\left(x_{t} - \frac{1 - \alpha_{t}}{\sqrt{1 - \bar{\alpha}_{t}}}\hat{\epsilon}_{\theta}(x_{t}, t)\right) + \sigma_{t}\epsilon \\
     &= \frac{1}{\sqrt{\alpha_{t}}}\left(x_{t} - \frac{1-\alpha_{t}}{\sqrt{1 - \bar{\alpha}_{t}}}\hat{\epsilon}_{\theta}(x_{t}, t)\right) + \frac{(1 - \alpha_{t})(1 - \bar{\alpha}_{t-1})}{1 - \bar{\alpha}_{t}}\epsilon
 \end{align*}
-that is we are sampling $x_{t-1} \sim p_{\theta}(x_{t-1}|x_{t}) \sim \mathcal{N}(x_{t-1}; \mu_{\theta}(x_{t},t), \sigma_{t}^{2}I)$. At time $t = 1$, we usually output $\mu_{\theta}(x_{1},1)$ as our prediction and don't sample from any distribution. A point to observe is that even though we are training the model using $L_{simple}$ where there are no weights to each term, while sampling we are using $\sigma_{t}$ that we derived above.
+that is we are sampling $x_{t-1} \sim p_{\theta}(x_{t-1}|x_{t}) \sim \mathcal{N}(x_{t-1}; \mu_{\theta}(x_{t},t), \sigma_{t}^{2}I)$. At time $t = 1$, in practice we output $\mu_{\theta}(x_{1},1)$ as our prediction and don't sample from any distribution. A point to observe is that even though we are training the model using $L_{simple}$ where there are no weights to each term, while sampling we are using $\sigma_{t}$ that we derived above.
 \end{document}
- 

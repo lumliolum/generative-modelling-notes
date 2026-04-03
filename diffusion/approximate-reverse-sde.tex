@@ -1,0 +1,73 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{mathrsfs}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Approximate Reversal Process}
+\author{...}
+\date{13 March 2026}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+In diffusion (DDPM more specifically), we usually define the forward process as addition of gaussian noise. The noise variance is usually very small (the variance of noise controlled by $\beta$). Conditioned on $x_{0}$, all the transitions are gaussian. We also assume that reverse is also gaussian and we parametrize it's mean by a neural network. The argument generally people give is that if variance is small, reverse transition is also gaussian. In this document, we will see a small proof justifying this.
+\section{Derivation}
+Suppose $v \in \mathbb{R}^{d}$ and $z \in \mathbb{R}^{d}$ is distributed as standard gaussian. One step of forward process is given by
+\begin{align*}
+    u = v + \beta z
+\end{align*}
+where $\beta > 0$ is very small number. It's easy to that $u \mid v \sim \mathcal{N}(v, \beta^{2}I)$ and we are interested to calculate $p(v \mid u)$. So consider
+\begin{align*}
+    p(v \mid u) =  \frac{p_{\beta}(u \mid v)p(v)}{p_{\beta}(u)} = \frac{p_{\beta}(u \mid v)p(v)}{\int_{v}p_{\beta}(u \mid v)p(v)dv}
+\end{align*}
+Consider the logarithm of numerator, then we have
+\begin{align*}
+    \log p_{\beta}(u \mid v)p(v) &= \log p_{\beta}(u \mid v) + \log p(v) \\
+    &= -\frac{1}{2\beta^{2}}\norm{u - v}^{2} + C + \log p(v)
+\end{align*}
+where $C$ is constant. As $\beta$ is small, we can do taylor expansion of $\log p(v)$ around $u$ assuming required conditions on $\log p(v)$ (for example differentiability etc). So we have
+\begin{align*}
+    \log p(v) &= \log p(u) + \nabla \log p(u)^{\top}(v - u)
+\end{align*}
+Putting it back, we have
+\begin{align*}
+    p_{\beta}(u \mid v)p(v) = C\text{exp}\left(-\frac{1}{2\beta^{2}}\norm{u - v}^{2} + \log p(u) + \nabla \log p(u)^{\top}(v - u)\right)
+\end{align*}
+As $p(v \mid u) \propto p_{\beta}(u \mid v)p(v)$ and the expression inside exponential is quadratic concluding that $p(v \mid u)$ is gaussian. \\
+One can go ahead, do the square completion to get the mean and variance. Another way to find mean and variance is that take the gradient with respect to $v$ and equate it to $0$. This will give us mean and calculating the hessian will be negative covariance inverse. Taking the gradient with respect to $v$, we have
+\begin{align*}
+    \text{gradient} = -\frac{1}{\beta^{2}}(v - u) + \nabla \log p(u) \implies \text{mean} = u + \beta^{2}\nabla \log p(u)
+\end{align*}
+The variance will be $\beta^{2}I$. There are some issues that I have with above derivation
+\begin{enumerate}
+    \item The mean should be conditional expectation of $u \mid v$. So accordingly to above derivation we have $u + \beta^{2}\nabla \log p(u)$ to be conditional expectation.
+    \item The tweedie formulae says that conditional expectation should be $u + \beta^{2}\nabla \log p_{\beta}(u)$. Observe that difference is which distribution we are using that is $p_{\beta}$ instead of $p$.
+    \item The tweedie formulae also makes sense in bigger picture, because in reverse SDE we actually get the score of noisy variable that is we should get $\nabla \log p_{\beta}(u)$. So there seems to something wrong in above derivation.
+\end{enumerate}
+\end{document}

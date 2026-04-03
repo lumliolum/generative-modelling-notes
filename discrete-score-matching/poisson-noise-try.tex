@@ -1,0 +1,92 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Rough Thoughts on Discrete Score}
+\author{...}
+\date{5 December 2025}
+
+\begin{document}
+\maketitle
+This document is just my random thoughts
+\section{Introduction}
+It all starts with our desire to sample from a arbitrary probability distribution $p$. Suppose we have a function $p$, even then to sample one can use langevin dynamics that is
+\begin{align*}
+    dX_{t} = \nabla \log p(X_{t})\text{d}t + \sqrt{2}dB_{t} \quad \text{or} \quad X_{t+1} = X_{t} + \epsilon \nabla \log p(X_{t}) + \sqrt{2\epsilon}\mathcal{N}(0, I)
+\end{align*}
+Basically we don't need function $p$ but it's gradient that is $\nabla \log p$ which is usually called as score. Score matching is all about finding the score function. Finding the score for $x$ is usually tough and it is eased by calculating the score of $y$ where $y$ is noisy version of $x$. \\
+If the noise added is gaussian with variance $\sigma^{2}$, then TMF says
+\begin{align*}
+    E[X|Y] = Y + \sigma^{2}\nabla \log p(Y)
+\end{align*}
+So if we want find score, then we have to find $E[X|Y]$ which is basically MMSE denoiser or Bayesian least squares estimate. If you stop and think then the chronology of how things happened is as follows
+\begin{enumerate}[label=(\alph*)]
+    \item We needed to sample from $p$.
+    \item For that, we want score.
+    \item By TMF, score is basically conditional expectation if perturbation kernel is gaussian.
+\end{enumerate}
+Very important to note is that score comes first in this chronology.
+Now suppose we are in a world where gradient is not defined but conditional expectation is defined. So can we just use some function of conditional expectation $E[X|Y]$ as a proxy for score to sample ? This is something we are trying to answer.
+\section{..}
+Let $K$ be positive integer and let's denote $[K] = \{0, 1, \dots, K\}$. Suppose $X$ is random vector over the support $[K]^{d}$, $Z \in \mathbb{Z}_{+}^{d}$ be random vector independent of $X$ whose each component is poisson random variable that is $Z_{i} \sim \text{Poisson}(\lambda)$. Consider
+\begin{align*}
+    Y = X + sZ
+\end{align*}
+where $s > 0$. Consider the probability of $y$ that is
+\begin{align*}
+    q_{s}(y) &= \sum_{x \in [K]^{d}}p(x)\prod_{i=1}^{d} \left(\sum_{k_{i} \in \mathbb{Z}_{+}} r(k_{i})\delta(y_{i} - x_{i} - sk_{i}) \right) \\
+    &= \sum_{x \in [K]^{d}}p(x)\prod_{i=1}^{d} \left(\sum_{k_{i} \in \mathbb{Z}_{+}} \frac{\lambda^{k_{i}}e^{-\lambda}}{k_{i}!}\delta(y_{i} - x_{i} - sk_{i}) \right) \\
+    &= \sum_{x \in [K]^{d}}p(x)\prod_{i=1}^{d} \left(\sum_{k_{i} \in \mathbb{Z}_{+}} \frac{\lambda^{k_{i}}e^{-\lambda}}{\Gamma(1 + k_{i})}\delta(y_{i} - x_{i} - sk_{i}) \right)
+\end{align*}
+where $\Gamma(\alpha) = \int_{0}^{\infty}x^{\alpha-1}e^{-x}dx$. Supposing this function is defined over all $y$ then the score is $\nabla \log q_{s}(y) = \frac{\nabla q_{s}(y)}{q_{s}(y)}$ meaning we have to find the gradient of $q_{s}(y)$. \\
+I tried taking gradient but a nicer expression is not coming out.
+\section{Message}
+Sir, as you can see I tried doing poisson noise model but I'm not getting any nice expressions or conclusions. It may look like I didn't do any work but only substituting the definition of probabilities. The thing is I tried in rough but couldn't get anywhere and because of that I didn't write in this latex notes. So I have following question \\
+Is my approach even right ? (Is this what you have in your mind or something else when you suggested this direction ?) I'm getting the feeling that I'm not asking right question also ? \\
+Also, in one of the discussion you said that "given that score is not defined, can we just define score as $E[X|Y] - Y$" ?. So instead of taking gradient should we just define $E[X|Y] - Y$ as score and see if we can use this value for sampling ?
+\section{Continuation}
+Rather than taking the gradient of $q_{s}(y)$, we will ask two questions
+\begin{enumerate}
+    \item Supposing we define score as $E[X|Y] - Y$, then can we use it for sampling  ?
+    \item Can we use $E[X|Y]$ to successively denoise an image. That is suppose we have $Y_{1},\dots,Y_{K}$ which are noisy versions of $X$ where $Y_{k}$ is more noisy that $Y_{k-1}$. Suppose we have $E[X|Y_{K}]$, then can we go from $Y_{K}$ to $Y_{K-1}$ ? The question is posed for $K$ but can we generalize to any intermediate index ?
+\end{enumerate}
+\subsection{Question 2}
+Suppose we have $Y_{0}$ and series of noise levels which are $Z_{1},\dots,Z_{K}$ such that
+\begin{align*}
+    Y_{k} = Y_{k-1} + Z_{k} \text{ where } 1 \leq k \leq K
+\end{align*}
+It's easy to see that $Y_{0},\dots,Y_{K}$ form a markov chain. Suppose in a world where we have observed $Y_{K}$ and access to $E[Y_{0}|Y_{K}]$, $E[Y_{0}|Y_{K-1}]$ the question is can we somehow estimate $Y_{K-1}$ ?
+We can do
+\begin{align*}
+    \arg\min_{x} \norm{E[Y_{0}|Y_{K-1}](x) - E[Y_{0}|Y_{K}](y_{k})}^{2}
+\end{align*}
+
+\end{document}

@@ -44,68 +44,76 @@
 In this we will see different view of discrete diffusion models. The link for the paper is \href{https://arxiv.org/abs/2211.16750}{here}. \\
 Basically, the forward process is represented by a continuous time markov chain (CTMC). The reverse process is also CTMC and according to authors there is analytical solution in backward sampling. Another paper from which some results are taken is by \href{https://arxiv.org/pdf/2205.14987}{Campbell 2021} (First paper to introduce CTMC view for discrete diffusion models).
 \subsection{Continuous Data Diffusion}
-There are various ways to approach diffusion models. One of them is hierarchical variational autoencoder (VAE) and other one is through score matching. Paper from Song et. al. in ICLR 2021 proposed a unified framework where forward and backward process were represented by a SDE (This means the authors extended these process to continuous time). We will see recap of this unified framework and then point out the difficulties we get if we extend it to discrete spaces.
+There are various ways to approach diffusion models. One of them is hierarchical variational autoencoder (VAE) and other one is through score matching. Paper from Song et al. in ICLR 2021 proposed a unified framework where forward and backward process were represented by a SDE (This means the authors extended these process to continuous time). We will see recap of this unified framework and then point out the difficulties we get if we extend it to discrete spaces.
 \subsection{Recap}
 Suppose we have distribution $p_{0}$ in $\mathbb{R}^{d}$ from which we want to sample. The idea is to construct a diffusion process $\{X_{t}\}_{t=0}^{T}$ such that $X_{0} \sim p_{0}$ and $X_{T} \sim p_{T}$. $p_{T}$ is usually referred as prior distribution and one property of $p_{T}$ is that it's easy to sample from. The evolution is given by a SDE which is usually termed as forward SDE given by
 \begin{align*}
     dX_{t} = f(X_{t}, t)dt + g(t)dW_{t}
 \end{align*}
-where $W$ is wiener process. Typically $p_{T}$ is chosen as gaussian distribution and doesn't have any information about $p_{0}$. One thing to note is that they are ways to choose $f, g$ such that $X_{T} \sim p_{T}$. For example, the forward process of DDPM (Ho et. al.) and NSCN (Song et. al.) are discretizations of specially chosen $f$ and $g$. \\
+where $W$ is wiener process, $f$ is vector value function and $g$ is scalar function. Typically $p_{T}$ is chosen as gaussian distribution and doesn't have any information about $p_{0}$. One thing to note is that they are ways to choose $f, g$ such that $X_{T} \sim p_{T}$. For example, the forward process of DDPM (Ho et. al.) and NSCN (Song et. al.) are discretizations of specially chosen $f$ and $g$. \\
 By reversing this SDE, we can actually sample data from $p_{0}$. The reverse SDE for the above is given by
 \begin{align*}
     dX_{t} = (f(X_{t}, t) - g(t)^{2}\nabla_{x}\log p_{t}(X_{t}))dt + g(t)d\bar{W}
 \end{align*}
-where $\bar{W}$ is wiener process when the time is flown backwards and $p_{t}$ denotes the marginal density of $X(t)$. Once we can calculate the score function $\nabla_{x} \log p_{t}(x)$ for any time $t$, then we actually can discretize the reverse SDE and run it from $t = T$ to $t = 0$. One advantage of this framework is that now one can design efficient ways to simulate reverse SDE in turn making the sampling from $p_{0}$ efficient.
+where $\bar{W}$ is wiener process when the time is flown backwards and $p_{t}$ denotes the marginal density of $X(t)$. Once we can calculate the score function $\nabla_{x} \log p_{t}(x)$ for any time $t$, then we actually can discretize the reverse SDE and run it from $t = T$ to $t = 0$. In practice, we approximate the reverse SDE by replacing the score term $\nabla_{x} \log p_{t}(X_{t})$ with a time-dependent neural network that estimates $\nabla_{x} \log p_{t}(X_{t})$. After this approximation, we can produce samples from $p_{0}$ by simulating the approximated reverse SDE using numerical SDE solvers. Denote $s_{\theta}(x_{t},t)$ as our time dependent score network, then training the network is same as solving the below optimization problem
+\begin{align*}
+    \arg\min_{\theta} \: \mathbb{E}_{t \sim [0, T]}\mathbb{E}_{x_{t} \sim p_{t}(x_{t})}\left[\norm{s_{\theta}(x(t), t) - \nabla_{x}\log p_{t}(x_{t})}^{2}\right]
+\end{align*}
+By our knowledge of denoising score matching, solving the above optimization problem is same as solving
+\begin{align*}
+    \arg\min_{\theta} \: \mathbb{E}_{t \sim [0, T]}\mathbb{E}_{x_{0} \sim p_{0}}\mathbb{E}_{x_{t} \sim p_{t}(x_{t} \mid x_{0})}\left[\norm{s_{\theta}(x(t), t) - \nabla_{x}\log p_{t}(x_{t} \mid x_{0})}^{2}\right]
+\end{align*}
+where $t$ is uniformly sampled from $[0, T]$. To estimate the above objective, observe that we should know how to sample from $x_{t} \mid x_{0}$. This is where one has to be careful. The idea is that if you choose $f(x_{t}, t)$ to be affine in $x_{t}$, then $x_{t} \mid x_{0}$ is a gaussian whose mean and variance can be calculated. Another way is to simulate the forward SDE and get a sample $x_{t}$. Simulating the approximated reverse SDE will give us the samples from $p_{0}$ and one can use standard SDE solvers for this. One advantage of this framework is that now one can design efficient ways to simulate reverse SDE in turn making the sampling from $p_{0}$ efficient. A lot of research is going on (I'm not sure if it is going on now but certainly there was good amount of work) to devise these sampling methods. For example, in the original paper, authors proposed predictor-corrector framework to correct errors in the evolution of reverse-time SDE.
 \subsection{Extension to Discrete Data}
-Previous section assumed that random vectors $X_{t}$ are continuous. So the score function $\nabla \log p_{t}(x)$ is not defined in discrete space and cannot be applied to discrete random vectors. So authors in the paper proposed that for discrete random vector, the forward process is represented by CTMC. This chain (like SDE) also has a reverse process which is also CTMC. Then by calculating the unknown quantities in the reverse chain, one can sample. In the coming sections we will discuss about this in detail. \\
+Previous section assumed that random vectors $X_{t}$ are continuous. The score function $\nabla \log p_{t}(x)$ is not defined in discrete space and cannot be applied to discrete random vectors. So authors in the paper proposed that for discrete random vector, the forward process is represented by CTMC. This chain (like SDE) also has a reverse process which is also CTMC. Then by calculating the unknown quantities in the reverse chain, one can sample. In the coming sections we will discuss about this in detail. \\
 A small remark on the properties we usually expect from a score function. In the discrete setting, even though the score function is not defined, it still cannot be any function. It is reasonable to look for functions that satisfy the following intuitive requirements
 \begin{itemize}
     \item If two score functions agree on a space, then the underlying distributions they represent should also be the same.
     \item The score function should describe the direction in which a discrete distribution evolves infinitesimally.
 \end{itemize}
 \section{Continuous Time Discrete Score Matching}
-Suppose $X_{0}$ is random vector with probability mass function $p_{0}$ over finite discrete space $\mathcal{X} = [C]^{D}$ where $[C] = \{1,\dots,C\}$. We model the forward process $\{X_{t}\}_{t=0}^{T}$ by CTMC whose transition rates are dependent on time $t$. To be more precise let $x, y \in \mathcal{X}$ be any two distinct states then the transition rate between these two states is given by
+Suppose $X_{0}$ is random vector with probability mass function $p_{0}$ over finite discrete space $\mathcal{X} = [C]^{D}$ where $[C] = \{1,\dots,C\}$. We model the forward process $\{X_{t}\}_{t=0}^{T}$ by CTMC whose transition rates are dependent on time $t$. To be more precise let $x, y \in \mathcal{X}$ be any two distinct states then the transition rate from $x$ to $y$ is given by
 \begin{align*}
-    Q_{t}(x, y) = \lim_{h \downarrow 0} \frac{Pr(X_{t+h} = y|X_{t}=x)}{h}
+    Q_{t}(x, y) = \lim_{h \downarrow 0} \frac{Pr(X_{t+h} = y \mid X_{t}=x)}{h}
 \end{align*}
-where $Pr$ denotes probability. Now if we denote the transition probabilities between any two times $s, t$ such that $s < t$ as $q_{t|s}(x_{t}|x_{s}) = Pr(X_{t} = x_{t}|X_{s} = x_{s})$ then kolmogorov forward equation will give us the following differential equation (see \autoref{section-kol-forward-eq})
+where $Pr$ denotes probability. Now if we denote the transition probabilities between any two times $s, t$ such that $s < t$ as $q_{t \mid s}(x_{t} \mid x_{s}) = Pr(X_{t} = x_{t} \mid X_{s} = x_{s})$ then it satisfies kolmogorov forward equation given by (see \autoref{section-kol-forward-eq})
 \begin{align*}
-    \frac{d}{dt}q_{t|s}(x_{t}|x_{s}) = \sum_{x \in \mathcal{X}}q_{t|s}(x|x_{s})Q_{t}(x, x_{t})
+    \frac{d}{dt}q_{t \mid s}(x_{t} \mid x_{s}) = \sum_{x \in \mathcal{X}}q_{t \mid s}(x \mid x_{s})Q_{t}(x, x_{t})
 \end{align*}
-The marginal distribution at any time $t$ is given by
+where $Q_{t}(i, i) = -\sum_{j \neq i}Q_{t}(i, j)$ for any $i \in \mathcal{X}$. The marginal distribution at any time $t$ is given by
 \begin{align*}
-    q_{t}(x_{t}) = Pr(X_{t} = x_{t}) = \sum_{x_{0} \in \mathcal{X}} q_{t|0}(x_{t}|x_{0})p_{0}(x_{0})
+    q_{t}(x_{t}) = Pr(X_{t} = x_{t}) = \sum_{x_{0} \in \mathcal{X}} q_{t \mid 0}(x_{t} \mid x_{0})p_{0}(x_{0})
 \end{align*}
 Similar to our SDE framework, one has to choose transition rate matrices $Q_{t}$ such that marginal $X_{T} \approx p_{T}$ where $p_{T}$ is prior distribution. The reverse process $\bar{X}_{t} = X_{T-t}$ is also a markov process. The following lemma tells about how the transition probabilities are related.
 \begin{lemma}
     The reverse process $\{\bar{X}_{t}\}_{t=0}^{T}$ where $\bar{X}_{t} = X_{T-t}$ is also a markov process. Suppose $s < t$, and we denote the transition probabilities for reverse process as
     \begin{align*}
-        \bar{q}_{t|s}(x_{t}|x_{s}) = Pr(\bar{X}_{t} = x_{t}|\bar{X}_{s} = x_{s})
+        \bar{q}_{t \mid s}(x_{t} \mid x_{s}) = Pr(\bar{X}_{t} = x_{t} \mid \bar{X}_{s} = x_{s})
     \end{align*}
     Then
     \begin{align*}
-        \bar{q}_{s|t}(x_{s}|x_{t}) = q_{T-s|T-t}(x_{s}|x_{t})\frac{q_{T-t}(x_{t})}{q_{T-s}(x_{s})}
+        \bar{q}_{s \mid t}(x_{s} \mid x_{t}) = q_{T-s \mid T-t}(x_{s} \mid x_{t})\frac{q_{T-t}(x_{t})}{q_{T-s}(x_{s})}
     \end{align*}
 \end{lemma}
 \begin{proof}
     For any $s < t$, we have
     \begin{align*}
-        Pr(\bar{X}_{t}|\bar{X}_{s},\{\bar{X}_{u}: u \in [0,s)\}) &= Pr(X_{T-t}|X_{T-s},\{X_{u}: u \in (T-s, T]\}) \\
+        Pr(\bar{X}_{t} \mid \bar{X}_{s},\{\bar{X}_{u}: u \in [0,s)\}) &= Pr(X_{T-t} \mid X_{T-s},\{X_{u}: u \in (T-s, T]\}) \\
         &= \frac{Pr(X_{T-t}, X_{T-s}, \{X_{u}: u \in (T-s, T]\})}{Pr(X_{T-s}, \{X_{u}: u \in (T-s, T]\})} \\
-        &= \frac{Pr(X_{T-t})Pr(X_{T-s}|X_{T-t})Pr(\{X_{u}: u \in (T-s, T]\}|X_{T-s})}{Pr(X_{T-s}, \{X_{u}: u \in (T-s, T]\})}
+        &= \frac{Pr(X_{T-t})Pr(X_{T-s} \mid X_{T-t})Pr(\{X_{u}: u \in (T-s, T]\} \mid X_{T-s})}{Pr(X_{T-s}, \{X_{u}: u \in (T-s, T]\})}
     \end{align*}
     The last step is due to the fact that $T-t < T-s < u$ where $u \in (T-s, T]$ and $X_{t}$ is markov chain. Now we will have
     \begin{align*}
-        Pr(\bar{X}_{t}|\bar{X}_{s},\{\bar{X}_{u}: u \in [0,s)\}) &= \frac{Pr(X_{T-t})Pr(X_{T-s}|X_{T-t})}{Pr(X_{T-s})} \\
-        &= Pr(X_{T-t}|X_{T-s}) \\
-        &= Pr(\bar{X}_{t}|\bar{X}_{s})
+        Pr(\bar{X}_{t} \mid \bar{X}_{s},\{\bar{X}_{u}: u \in [0,s)\}) &= \frac{Pr(X_{T-t})Pr(X_{T-s} \mid X_{T-t})}{Pr(X_{T-s})} \\
+        &= Pr(X_{T-t} \mid X_{T-s}) \\
+        &= Pr(\bar{X}_{t} \mid \bar{X}_{s})
     \end{align*}
     which proves that $\{\bar{X}_{t}\}$ is a markov chain. Consider
     \begin{align*}
-        \bar{q}_{t|s}(x_{t}|x_{s}) &= Pr(\bar{X}_{t} = x_{t}|\bar{X}_{s} = x_{s}) \\
-        &= Pr(X_{T-t}=x_{t}|X_{T-s}=x_{s}) \\
-        &= Pr(X_{T-s}=x_{s}|X_{T-t}=x_{t})\frac{Pr(X_{T-t}=x_{t})}{Pr(X_{T-s}=x_{s})} \\
-        &= q_{T-s|T-t}(x_{s}|x_{t})\frac{q_{T-t}(x_{t})}{q_{T-s}(x_{s})}
+        \bar{q}_{t \mid s}(x_{t} \mid x_{s}) &= Pr(\bar{X}_{t} = x_{t} \mid \bar{X}_{s} = x_{s}) \\
+        &= Pr(X_{T-t}=x_{t} \mid X_{T-s}=x_{s}) \\
+        &= Pr(X_{T-s}=x_{s} \mid X_{T-t}=x_{t})\frac{Pr(X_{T-t}=x_{t})}{Pr(X_{T-s}=x_{s})} \\
+        &= q_{T-s \mid T-t}(x_{s} \mid x_{t})\frac{q_{T-t}(x_{t})}{q_{T-s}(x_{s})}
     \end{align*}
 \end{proof}
 \noindent Since $\{\bar{X}_{t}\}$ is markov chain, the natural question one should ask is what is transition rate matrix for $\{\bar{X}_{t}\}$. The following lemma gives us the answer.
@@ -118,154 +126,219 @@ Similar to our SDE framework, one has to choose transition rate matrices $Q_{t}$
 \begin{proof}
     By definition we have
     \begin{align*}
-        R_{t}(x, y) &= \lim_{h \downarrow 0} \frac{Pr(\bar{X}_{t+h}=y|\bar{X}_{t}=x)}{h} \\
-        &= \lim_{h \downarrow 0}\frac{Pr(X_{T-t-h}=y|X_{T-t}=x)}{h} \\
-        &= \frac{1}{Pr(X_{T-t}=x)}\lim_{h \downarrow 0} Pr(X_{T-t-h}=y)\frac{Pr(X_{T-t}=x|X_{T-t-h}=y)}{h} \\
-        &= \frac{1}{Pr(X_{T-t}=x)}\lim_{h \downarrow 0} Pr(X_{T-t-h}=y)\frac{Pr(X_{T-t-h+h}=x|X_{T-t-h}=y)}{h} \\
+        R_{t}(x, y) &= \lim_{h \downarrow 0} \frac{Pr(\bar{X}_{t+h}=y \mid \bar{X}_{t}=x)}{h} \\
+        &= \lim_{h \downarrow 0}\frac{Pr(X_{T-t-h}=y \mid X_{T-t}=x)}{h} \\
+        &= \frac{1}{Pr(X_{T-t}=x)}\lim_{h \downarrow 0} Pr(X_{T-t-h}=y)\frac{Pr(X_{T-t}=x \mid X_{T-t-h}=y)}{h} \\
+        &= \frac{1}{Pr(X_{T-t}=x)}\lim_{h \downarrow 0} Pr(X_{T-t-h}=y)\frac{Pr(X_{T-t-h+h}=x \mid X_{T-t-h}=y)}{h} \\
         &= \frac{Pr(X_{T-t}=y)}{Pr(X_{T-t}=x)}Q_{T-t}(y, x)
     \end{align*}
     \textbf{Note} : I'm not sure if this proof is correct but the result is right :)
 \end{proof}
-\noindent As we are the one that designs the forward transition matrices $Q_{t}$, to know the reverse transition matrix what we need is the ratio $\frac{q_{T-t}(y)}{q_{T-t}(x)}$. So if we have this ratio, then we can obtain the generative flow towards $p_{0}$. The authors in the paper proposed categorical score matching to estimate the ratio $\frac{q_{T-t}(y)}{q_{T-t}(x)}$ (There is no closed form solution for this ratio. So one has to estimate it). Observe that we need to know the ratio for every $t$, so from now on, we will use $t$ instead of $T - t$. As $\frac{q_{T-t}(y)}{q_{T-t}(x)}$ pops up in reverse process, taking the analogy from SDE framework, we can call this ratio as the score in discrete case.
+\noindent As we are the one that chooses the forward transition matrices $Q_{t}$, to know the reverse transition matrix what we need is the ratio $\frac{q_{T-t}(y)}{q_{T-t}(x)}$. So if we have this ratio, then we can obtain the generative flow towards $p_{0}$. The authors in the paper proposed categorical score matching to estimate the ratio $\frac{q_{T-t}(y)}{q_{T-t}(x)}$ (There is no closed form solution for this ratio. So one has to estimate it). Observe that we need to know the ratio for every $t$, so from now on, we will use $t$ instead of $T - t$. As $\frac{q_{T-t}(y)}{q_{T-t}(x)}$ pops up in reverse process, taking the analogy from SDE framework, we can call this ratio as the score in discrete case.
+\begin{quote}
+    Let's stop to point out a interesting observation. Suppose we have two distributions $p, q$ on $\mathcal{X}$ such that $\frac{p(y)}{p(x)} = \frac{q(y)}{q(x)}$ for any $x, y \in \mathcal{X}$. Then for any $x \in \mathcal{X}$, we have
+    \begin{align*}
+        \sum_{y \in \mathcal{X}}\frac{p(y)}{p(x)} = \sum_{y \in \mathcal{X}} \frac{q(y)}{q(x)} 
+        \implies \frac{1}{p(x)}\sum_{y \in \mathcal{X}}p(y) = \frac{1}{q(x)}\sum_{y \in \mathcal{X}}q(y) \implies p(x) = q(x)
+    \end{align*}
+    As this is true for any $x$, we have $p = q$. So in essence what we are saying is that if score (in sense of new definition) matches, then distribution also matches. So calling the ratio as the score is reasonable in some sense.
+\end{quote}
 \section{Categorical Ratio Matching}
 As mentioned in the previous section, we have to estimate ratio $\frac{q_{t}(y)}{q_{y}(x)}$. Observe the following
 \begin{itemize}
     \item If we want the ratio for any two pairs $x, y$, then we have to estimate $C^{2D}$ values which is exponential in $D$. One can be clever arguing that if we estimate for $x, y$, then there is no need to estimate for $y, x$ but that only will reduce by $\frac{1}{2}$ which is not that great.
     \item Rather than estimating ratio, one can estimate marginals that is $q_{t}(x)$ for each $x$. Even then we would have to estimate $C^{D}$ values.
 \end{itemize}
-Authors in the proposed to estimate singleton conditional distributions and to understand this, we will first introduce new definitions. \\
-We know that the random vector $X_{t}$ is defined over space of $D$ dimension, so denote $X_{t} = (X^{1}_{t}, \dots, X^{D}_{t})$ where for any $1 \leq d \leq D$, $X^{d}_{t}$ is random variable over $[C]$. For any $x = (x^{1},\dots,x^{d}) \in \mathcal{X}$, the singleton conditional distribution is defined as
+Authors in the paper proposed to estimate singleton conditional distributions and to understand this, we will first introduce new definitions. \\
+We know that the random vector $X_{t}$ is defined over space of $D$ dimension, so denote $X_{t} = (X^{(1)}_{t}, \dots, X^{(D)}_{t})$ where for any $1 \leq d \leq D$, $X^{(d)}_{t}$ is random variable over $[C]$ and $X^{\setminus d}_{t} = (X^{(1)}_{t},\dots,X^{(d-1)}_{t},X^{(d+1)}_{t},\dots,X^{(D)}_{t})$ is random vector over $[C]^{D-1}$. For any $x = (x^{(1)},\dots,x^{(d)}) \in \mathcal{X}$, the singleton conditional distribution is defined as
 \begin{align*}
-    q_{t}(X_{t}^{d}=x^{d}|x^{\setminus d}) = \frac{Pr(X_{t}=x)}{Pr(X_{t}^{\setminus d} = x^{\setminus d})} &= \frac{q_{t}(x)}{\sum_{z \in [C]}Pr(X_{t}^{\setminus d}=x^{\setminus d}, X_{t}^{d}=z)}
+    q_{t}(X_{t}^{(d)}=x^{(d)} \mid x^{\setminus d}) = \frac{Pr(X_{t}=x)}{Pr(X_{t}^{\setminus d} = x^{\setminus d})} &= \frac{q_{t}(x)}{\sum_{z \in [C]}Pr(X_{t}^{\setminus d}=x^{\setminus d}, X_{t}^{(d)}=z)}
 \end{align*}
-To make the notation easier, we will denote LHS as $q_{t}(x^{d}|x^{\setminus d})$. So we parameterize these singleton conditional distributions with $p_{t}(;\theta)$. That is for each $1 \leq d \leq  D$ we hope that $p_{t}(\cdot|x^{\setminus d}; \theta) \approx q_{t}(\cdot|x^{\setminus d})$.
+To make the notation easier, we will denote LHS as $q_{t}(x^{(d)} \mid x^{\setminus d})$. Before going ahead, let's try to think about what we did
 \begin{quote}
-    Just for this discussion, fix a $d$ such that $1 \leq d \leq D$. As mentioned above, we want $p_{t}(\cdot|x^{\setminus d}; \theta) \approx q_{t}(\cdot|x^{\setminus d})$ that is both these quantities should be same over all $C$ values. If we parameterize with neural network, then given $x^{\setminus d}$ we want our neural network to output $C$ probabilities. \\    
+    We started with saying that we will have to estimate $\frac{q_{t}(y)}{q_{t}(x)}$. Now, we say that we estimate this ratio where $y$ is different than $x$ at only one dimension. Supposing we denote $y = (x^{\setminus d}, x)$, then
+    \begin{align*}
+        \frac{q_{t}(y)}{q_{t}(x)} &= \frac{q_{t}(x^{\setminus d}, x)}{q_{t}(x^{\setminus d}, x^{(d)})} = \frac{q_{t}(x \mid x^{\setminus d})}{q_{t}(x^{(d)} \mid x^{\setminus d})}
+    \end{align*}
+    which means we can the find the ratio if we know singleton conditional distribution. This is all good but then how do we estimate this ratio for any $x, y$ ? The idea is simple - that is starting from $x$ change single coordinate each time to reach $y$. For example if $D = 2$, and $x = (x^{(1)}, x^{(2)}), y = (y^{(1)}, y^{(2)})$ and $x^{(i)} \neq y^{(i)}$ then we can reach $y$ by doing the following
+    \begin{align*}
+        (x^{(1)}, x^{(2)}) \to (y^{(1)}, x^{(2)}) \to (y^{(1)}, y^{(2)})
+    \end{align*}
+    So we can write the ratio as
+    \begin{align*}
+        \frac{q_{t}(y)}{q_{t}(x)} = \frac{q_{t}((y^{(1)},y^{(2)}))}{q_{t}((x^{(1)}, x^{(2)}))} = \frac{q_{t}((y^{(1)},x^{(2)}))}{q_{t}((x^{(1)}, x^{(2)}))} \frac{q_{t}((y^{(1)},y^{(2)}))}{q_{t}((y^{(1)},x^{(2)}))} = \frac{q_{t}(y^{(1)} \mid x^{(2)})}{q_{t}(x^{(1)} \mid x^{(2)})} \frac{q_{t}(y^{(2)} \mid y^{(1)})}{q_{t}(x^{(2)} \mid y^{(1)})}
+    \end{align*}
+    So given the singleton conditionals, we can get the ratio for any pair. Note that even though in the example we did for $D = 2$, it generalizes to any $D$. I think this is why authors got motivated to estimate the singleton conditional distributions.
+\end{quote}
+So it is somewhat convincing that to estimate singleton distributions. Another question that one has to ask is does matching singleton distributions match the joint distributions ? The following lemma answers the question
+\begin{lemma}
+    Consider random variables $X$ in $\mathcal{X}$ and two probability distributions $p, q$. Then $p = q$ if and only if their singleton conditional distributions are equal that is $p(x^{(d)} \mid x^{\setminus d}) = q(x^{(d)} \mid x^{\setminus d})$ for any $x \in \mathcal{X}$ and $1 \leq d \leq D$.
+\end{lemma}
+\begin{proof}
+    The example we did for $D = 2$ sets up the idea for the proof. One direction is trivial that is if $p = q$, then singleton distributions are equal. In other direction, take any $x, y \in \mathcal{X}$ then
+    \begin{align*}
+        \frac{p(y)}{p(x)} &= \frac{p(y^{(1)}, y^{(2)}, y^{(3)}, \dots, y^{(D)})}{p(x^{(1)}, x^{(2)}, x^{(3)}, \dots, y^{(D)})} \\
+        &= \frac{p(y^{(1)}, x^{(2)}, x^{(3)}, \dots, x^{(D)})}{p(x^{(1)}, x^{(2)}, x^{(3)}, \dots, x^{(D)})} \frac{p(y^{(1)},y^{(2)}, x^{(3)}, \dots, x^{(D)})}{p(y^{(1)}, x^{(2)}, x^{(3)}, \dots, x^{(D)})} \dots \frac{p(y^{(1)},y^{(2)}, \dots, y^{(D-1)}, y^{(D)})}{p(y^{(1)}, y^{(2)}, \dots, y^{(D-1)}, x^{(D)})}
+    \end{align*}
+    So this ratio is completely determined by singleton conditional distributions. This implies $\frac{p(y)}{p(x)} = \frac{q(y)}{q(x)}$ for any pair $x, y \in \mathcal{X}$. This concludes that $p = q$.
+\end{proof}
+\noindent We parameterize these singleton conditional distributions with $p_{t}(;\theta)$. That is for each $1 \leq d \leq  D$, for each $t \in [0, T]$ and for each $x \in \mathcal{X}$ we hope that $p_{t}(\cdot \mid x^{\setminus d}; \theta) \approx q_{t}(\cdot \mid x^{\setminus d})$.
+\begin{quote}
+    Just for this discussion, fix a $d$ such that $1 \leq d \leq D$. As mentioned above, we want $p_{t}(\cdot \mid x^{\setminus d}; \theta) \approx q_{t}(\cdot \mid x^{\setminus d})$ that is both these quantities should be same over all $C$ values. If we parameterize with neural network, then given $x^{\setminus d}$ we want our neural network to output $C$ probabilities. \\    
     As both are probabilities, it makes sense to use cross entropy as loss function. Our objective will be then
     \begin{align*}
-        \sum_{c =1}^{C}-q_{t}(c|x^{\setminus d})\log p_{t}(c|x^{\setminus d}; \theta)
+        \sum_{c =1}^{C}-q_{t}(c \mid x^{\setminus d})\log p_{t}(c \mid x^{\setminus d}; \theta)
     \end{align*}
     Now we want that singleton conditional probabilities should match for each $d$, implying that our loss function over all the dimensions would be
     \begin{align*}
-        \sum_{d=1}^{D}\sum_{c = 1}^{C}-q_{t}(c|x^{\setminus d})\log p_{t}(c|x^{\setminus d}; \theta)
+        \sum_{d=1}^{D}\sum_{c = 1}^{C}-q_{t}(c \mid x^{\setminus d})\log p_{t}(c \mid x^{\setminus d}; \theta)
     \end{align*}
 \end{quote}
 For any $t \in [0, T]$, the loss function would be
 \begin{align*}
-    E_{x \sim q_{t}}\left[\sum_{d=1}^{D}\sum_{c = 1}^{C}-q_{t}(c|x^{\setminus d})\log p_{t}(c|x^{\setminus d}; \theta)\right]
+    \mathbb{E}_{x \sim q_{t}}\left[\sum_{d=1}^{D}\sum_{c = 1}^{C}-q_{t}(c \mid x^{\setminus d})\log p_{t}(c \mid x^{\setminus d}; \theta)\right]
 \end{align*}
 We want this loss to be minimized over time $t$ as well. Assuming that we are planning to a train a single model, then we should give $t$ also as an input to the network. With this modification, the problem we are trying to solve is
 \begin{align*}
-    \theta^{*} = \arg\min_{\theta} E_{t}E_{x \sim q_{t}}\left[\sum_{d=1}^{D}\sum_{c = 1}^{C}-q_{t}(c|x^{\setminus d})\log p(c|x^{\setminus d}, t; \theta)\right]
+    \theta^{*} = \arg\min_{\theta} \mathbb{E}_{t}\mathbb{E}_{x \sim q_{t}}\left[\sum_{d=1}^{D}\sum_{c = 1}^{C}-q_{t}(c \mid x^{\setminus d})\log p(c \mid x^{\setminus d}, t; \theta)\right]
 \end{align*}
-where $t$ is uniformly sampled from $[0, T]$. Observe we changed the notation from $p_{t}$ to $p(\cdot|\cdot,t;\theta)$. Authors termed this as categorical ratio matching. The conditional distribution $q(\cdot|x^{\setminus d})$ is intractable implying we can't solve above problem in this form. The following lemma shows us a way.
-\begin{lemma}
+where $t$ is uniformly sampled from $[0, T]$. Observe we changed the notation from $p_{t}$ to $p(\cdot \mid \cdot,t;\theta)$. Authors termed this as categorical ratio matching. The objective in this form is intractable because of presence of conditional distribution $q(\cdot \mid x^{\setminus d})$ implying we can't solve above problem in this form. The following lemma shows us a way.
+\begin{lemma} \label{lemma-tractable-training-objective}
     Minimizing following objective function
     \begin{align*}
-        \mathcal{L}_{D}(\theta) = -E_{t}E_{x \sim q_{t}}\left[\sum_{d=1}^{D}\sum_{c = 1}^{C}q_{t}(c|x^{\setminus d})\log p(c|x^{\setminus d}, t; \theta)\right]
+        \mathcal{L}_{D}(\theta) = -\mathbb{E}_{t}\mathbb{E}_{x \sim q_{t}}\left[\sum_{d=1}^{D}\sum_{c = 1}^{C}q_{t}(c \mid x^{\setminus d})\log p(c \mid x^{\setminus d}, t; \theta)\right]
     \end{align*}
     is equivalent of minimizing
     \begin{align*}
-        \mathcal{L}_{P}(\theta) = -E_{t}E_{x \sim q_{t}}\left[\sum_{d=1}^{D}\log p(x^{d}|x^{\setminus d}, t ; \theta)\right]
+        \mathcal{L}_{P}(\theta) = -\mathbb{E}_{t}\mathbb{E}_{x \sim q_{t}}\left[\sum_{d=1}^{D}\log p(x^{(d)} \mid x^{\setminus d}, t ; \theta)\right]
     \end{align*}
 \end{lemma}
 \begin{proof}
     To see this consider for any $t \in [0, T]$ we have
     \begin{align*}
-        \sum_{x \in \mathcal{X}}q_{t}(x)\sum_{d=1}^{D}\sum_{c=1}^{C}q_{t}(c|x^{\setminus d}) \log p(c|x^{\setminus d}, t; \theta) &= \sum_{d=1}^{D}\sum_{c=1}^{D}\sum_{x \in \mathcal{X}}q_{t}(x) q_{t}(c|x^{\setminus d}) \log p(c|x^{\setminus d}, t; \theta) \\
-        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}}\sum_{c'=1}^{C}q_{t}(x^{\setminus d},c')q_{t}(c|x^{\setminus d}) \log p(c|x^{\setminus d}, t; \theta) \\
-        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}}q_{t}(c|x^{\setminus d}) \log p(c|x^{\setminus d}, t; \theta)\sum_{c'=1}^{C}q_{t}(x^{\setminus d},c') \\
-        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}}q_{t}(x^{\setminus d})q_{t}(c|x^{\setminus d}) \log p(c|x^{\setminus d}, t; \theta) \\
-        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}} q_{t}(x^{\setminus d}, c) \log p(c|x^{\setminus d}, t; \theta) \\
-        &= \sum_{d=1}^{D}\sum_{x \in \mathcal{X}}q_{t}(x)\log p(x^{d}|x^{\setminus d}, t ; \theta) \\
-        &= E_{x \sim q_{t}}\left[\sum_{d=1}^{D}\log p(x^{d}|x^{\setminus d}, t ; \theta)\right]
+        \sum_{x \in \mathcal{X}}q_{t}(x)\sum_{d=1}^{D}\sum_{c=1}^{C}q_{t}(c \mid x^{\setminus d}) \log p(c \mid x^{\setminus d}, t; \theta) &= \sum_{d=1}^{D}\sum_{c=1}^{D}\sum_{x \in \mathcal{X}}q_{t}(x) q_{t}(c \mid x^{\setminus d}) \log p(c \mid x^{\setminus d}, t; \theta) \\
+        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}}\sum_{c'=1}^{C}q_{t}(x^{\setminus d},c')q_{t}(c \mid x^{\setminus d}) \log p(c \mid x^{\setminus d}, t; \theta) \\
+        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}}q_{t}(c \mid x^{\setminus d}) \log p(c \mid x^{\setminus d}, t; \theta)\sum_{c'=1}^{C}q_{t}(x^{\setminus d},c') \\
+        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}}q_{t}(x^{\setminus d})q_{t}(c \mid x^{\setminus d}) \log p(c \mid x^{\setminus d}, t; \theta) \\
+        &= \sum_{d=1}^{D}\sum_{c=1}^{D} \sum_{x^{\setminus d}} q_{t}(x^{\setminus d}, c) \log p(c \mid x^{\setminus d}, t; \theta) \\
+        &= \sum_{d=1}^{D}\sum_{x \in \mathcal{X}}q_{t}(x)\log p(x^{(d)} \mid x^{\setminus d}, t ; \theta) \\
+        &= \mathbb{E}_{x \sim q_{t}}\left[\sum_{d=1}^{D}\log p(x^{(d)} \mid x^{\setminus d}, t ; \theta)\right]
     \end{align*}
     This implies $\mathcal{L}_{D}(\theta) = \mathcal{L}_{P}(\theta)$.
 \end{proof}
-\noindent To estimate $\mathcal{L}_{P}$ via monte carlo sampling we should have a way to generate sample from $q_{t}$. Observe that we can write $E_{x \sim q_{t}}[\cdot]$ as $E_{x_{0} \sim p(x_{0})}E_{x \sim q_{t|0}(\cdot|x_{0})}[\cdot]$, so basically asking can we find way to sample from conditional $q_{t|0}$ (it also possible that we have analytic form of $q_{t|0}$).
+\noindent To estimate $\mathcal{L}_{P}$ via monte carlo sampling we should have a way to generate sample from $q_{t}$. Observe that we can write $\mathbb{E}_{x \sim q_{t}}[\cdot]$ as $\mathbb{E}_{x_{0} \sim p(x_{0})}\mathbb{E}_{x \sim q_{t \mid 0}(\cdot \mid x_{0})}[\cdot]$, so basically asking, can we find way to sample from conditional $q_{t \mid 0}$ ? (it also possible that we have analytic form of $q_{t \mid 0}$)
 \section{Simulation of Forward Process}
-As mentioned previously, we should have a way to generate samples from marginal $q_{t}$ which is equivalent to generate samples from conditional $q_{t|0}$. The next result shows that if forward transition matrices follow a property, then one can calculate $q_{t|0}$ analytically (Result taken from Campbell's paper).
+As mentioned previously, we should have a way to generate samples from marginal $q_{t}$ which is equivalent to generate samples from conditional $q_{t \mid 0}$. The next result shows that if forward transition matrices follow a property, then one can calculate $q_{t \mid 0}$ analytically (Result taken from Campbell's paper).
 \begin{lemma} \label{lemma-tr-matrix-commute}
     Suppose the transition matrices $\mathcal{M}(Q_{t}), \mathcal{M}(Q_{t'})$ commute for any $t, t' \in [0, T]$, then the transition probability matrix is given by
     \begin{align*}
-        \mathcal{M}(q_{t|0}) = \text{exp}\left(\int_{0}^{t} \mathcal{M}(Q_{s})ds\right)
+        \mathcal{M}(q_{t \mid 0}) = \text{exp}\left(\int_{0}^{t} \mathcal{M}(Q_{s})ds\right)
     \end{align*}
-    where $\mathcal{M}(q_{t|0}) \in [0,1]^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$ is transition probability matrix.
+    where $\mathcal{M}(q_{t \mid 0}) \in [0,1]^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$ is transition probability matrix.
     \begin{quote}
         The integration of matrix should be understood as element wise integration and exponential is matrix exponential.
     \end{quote}
 \end{lemma}
 \noindent This is nice property that we will use soon. Since we are working in a $D$-dimensional space, the transition rate matrix has size $C^{D} \times C^{D}$, making direct computation computationally infeasible. To address this,  we assume that the forward process factorizes across dimensions; that is, each dimension evolves independently according to its own continuous-time Markov chain (CTMC). A question to ask is 
 \begin{quote}
-    Suppose each dimension independently evolves, then can we say that full dimensional process is CTMC ? It turns out the answer is yes (I don't have a proof).
+    Suppose each dimension independently evolves as a CTMC, then can we say that full dimensional process is CTMC ? It turns out the answer is yes (I don't have a proof). The idea is that probability two or more dimensions transition at exactly same time is $0$. So in full dimensional CTMC, each transition only ever involves a change in exactly one dimension.
 \end{quote}
-By the lemma above, we need transition matrices that commute with each other. So we use $\mathcal{M}(Q_{t}) = \beta(t)Q$ where $Q$ is a base matrix and $\beta(t)$ is a scalar. The same approach can be applied even for each dimension CTMC. More formally, suppose $X_{t} = (X_{t}^{1},\dots,X_{t}^{D})$ where each sub process $\{X_{t}^{d}\}$ is a CTMC. For each sub CTMC, let's denote $Q_{t}^{d}$ (of size $C \times C$) be it's transition matrix. Using the above argument, for each dimension we define
+By the lemma above, we need transition matrices that commute with each other. So we use $\mathcal{M}(Q_{t}) = \beta(t)Q$ where $Q$ is a base matrix and $\beta(t)$ is a scalar. The same approach can be applied even for each dimension CTMC. More formally, suppose $X_{t} = (X_{t}^{1},\dots,X_{t}^{D})$ where each sub process $\{X_{t}^{d}\}$ is a CTMC. For each sub CTMC, let's denote $Q_{t}^{d}$ (of size $C \times C$) to be it's transition matrix. Using the above argument, for each dimension we define
 \begin{align*}
     Q_{t}^{d} = \beta(t)Q
 \end{align*}
 where $Q$ is base transition matrix. If $Q = P\Lambda P^{-1}$, then we have
 \begin{align*}
-    \mathcal{M}(q_{t|0}) = P\text{exp}\left(\Lambda \int_{0}^{t}\beta(s)ds\right)P^{-1}
+    \mathcal{M}(q_{t \mid 0}) = P\text{exp}\left(\left(\int_{0}^{t}\beta(s)ds \right) \Lambda \right)P^{-1}
 \end{align*}
-Also, if we choose base matrix as $Q = \mathbf{1}\mathbf{1}^{T} - S\text{Id}$, then CTMC admits uniform distribution as it's stationary distribution. 
+Also, if we choose base matrix as $Q = \mathbf{1}\mathbf{1}^{T} - C\text{Id}$, then CTMC admits uniform distribution as it's stationary distribution.
+\section{Sampling from Reverse Process}
+Now that we discussed how to simulate forward process where in we assumed that forward process is run independently of each dimension, in this section we will see how to run reverse process. Note that in reverse process, dimensions are not independent because the starting points for each dimension's forward process are not independent (because $p_{0}$ is not independent when considered dimension wise). So simulating reverse process is much harder than simulating the forward process. \\
+We will do set of approximations for simulating the reverse process. Suppose $x$ and $y$ are two states such that $x$ and $y$ differ at dimension $d$. The transition rate of reversed process from state $x$ to state $y$ be
+\begin{align*}
+    R_{t}(x, y) = \frac{q_{t}(y)}{q_{t}(x)}Q_{t}(y, x)
+\end{align*}
+The ratio $\frac{q_{t}(y)}{q_{t}(x)}$ is equal to $\frac{q_{t}(y^{(d)} \mid x^{\setminus d})}{q_{t}(x^{(d)} \mid x^{\setminus d})}$ which we approximate as $\frac{p_{t}(y^{(d)} \mid x^{\setminus d}; \theta)}{p_{t}(x^{(d)} \mid x^{\setminus d}; \theta)}$. So to update at dimension $d$,  the rate depends on $x^{\setminus d}$ which means in reverse process each dimension cannot be updated simultaneously. To perform parallel simulation, we do the following
+\begin{enumerate}
+    \item For a given $x_{t}$, we calculate the rate at dimension $d$ as follows
+        \begin{align*}
+            R^{d}_{t}(x_{t}, [x^{\setminus d}, c]; \theta) = \frac{p_{t}(c \mid x^{\setminus d}; \theta)}{p_{t}(x^{(d)} \mid x^{\setminus d}; \theta)}Q_{t}([x^{\setminus d}, c], x_{t}) \: \text{ for all } c \neq x_{t}^{(d)}
+        \end{align*}
+        The notation $[x_{t}^{\setminus d}, c]$ denotes the vector obtained by replacing the $d$-th coordinate of $x_t$ with $c$, while keeping all other coordinates unchanged.
+    \item Using the rates, we determine the transition probabilities for dimension $d$ at time $t - \epsilon$,
+        \begin{align*}
+            p^{d}_{t - \epsilon \mid t}(X^{(d)}_{t - \epsilon} = c \mid x^{\setminus d}; \theta) = \begin{cases}
+                \epsilon R^{d}_{t}(x_{t}, [x^{\setminus d}, c] ; \theta) & \text{if } c \neq x^{(d)}_{t} \\
+                1 - \sum_{c \neq x_{t}^{(d)}}\epsilon R^{d}_{t}(x_{t}, [x^{\setminus d}, c] ; \theta) & \text{if } c = x^{(d)}_{t}
+            \end{cases}
+        \end{align*}
+    \item We collect the new value at dimension $d$ using above transition probability. These steps are repeated for each dimension independently and we get a new state $y$.
+\end{enumerate}
+This way, the reverse process can be simulated parallelly making it efficient. Author's called this method as \textbf{Euler method} for parallel simulation. They have introduced another method which I will not be covering here.
+\section{Training and Parameterization}
+Coming back to our training objective that we derived in \autoref{lemma-tractable-training-objective},
+\begin{align*}
+    \mathcal{L}_{P}(\theta) = -\mathbb{E}_{t}\mathbb{E}_{x \sim q_{t}}\left[\sum_{d=1}^{D}\log p(x^{(d)} \mid x^{\setminus d} ; \theta)\right]
+\end{align*}
+So our model should take input $x$ and then output probabilities but the prediction at dimension $d$, should only depend on $x^{\setminus d}$. One can use transformer architecture with masking to achieve this. In the paper, authors gave three different alternatives with various tradeoffs which I will not be discussing here.
 \section{Supplementary}
 We will prove some facts in this section.
 \subsection{Kolmogorov Forward Equation} \label{section-kol-forward-eq}
 \begin{lemma}
     With the things defined in section - 2, the kolmogorov forward equation between any two states $x, y \in \mathcal{X}$ is given by
     \begin{align*}
-        \frac{d}{dt}q_{t|s}(y|x) = \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(z|x)Q_{t}(z, y) - \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(y|x)Q_{t}(y, z)
+        \frac{d}{dt}q_{t \mid s}(y \mid x) = \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(z \mid x)Q_{t}(z, y) - \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(y \mid x)Q_{t}(y, z)
     \end{align*}
 \end{lemma}
 \begin{proof}
     Consider
     \begin{align*}
-        q_{t+h|s}(y|x) &= \sum_{z \in \mathcal{X}}Pr(X_{t+h}=y,X_{t}=z|X_{s}=x) \\
-        &= \sum_{z \in \mathcal{X}}Pr(X_{t+h}=y|X_{t}=z)Pr(X_{t}=z|X_{s}=x) \\
-        &= \sum_{z \in \mathcal{X}}q_{t|s}(z|x)Pr(X_{t+h}=y|X_{t}=z) \\
-        &= q_{t|s}(y|x)Pr(X_{t+h}=y|X_{t}=y) + \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(z|x)Pr(X_{t+h}=y|X_{t}=z) \\
-        &= q_{t|s}(y|x)\left(1 - \sum_{z \in \mathcal{X}, z \neq y}Pr(X_{t+h}=z|X_{t}=y)\right) + \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(z|x)Pr(X_{t+h}=y|X_{t}=z)
+        q_{t+h \mid s}(y \mid x) &= \sum_{z \in \mathcal{X}}Pr(X_{t+h}=y,X_{t}=z \mid X_{s}=x) \\
+        &= \sum_{z \in \mathcal{X}}Pr(X_{t+h}=y \mid X_{t}=z)Pr(X_{t}=z \mid X_{s}=x) \\
+        &= \sum_{z \in \mathcal{X}}q_{t \mid s}(z \mid x)Pr(X_{t+h}=y \mid X_{t}=z) \\
+        &= q_{t \mid s}(y \mid x)Pr(X_{t+h}=y \mid X_{t}=y) + \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(z \mid x)Pr(X_{t+h}=y \mid X_{t}=z) \\
+        &= q_{t \mid s}(y \mid x)\left(1 - \sum_{z \in \mathcal{X}, z \neq y}Pr(X_{t+h}=z \mid X_{t}=y)\right) + \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(z \mid x)Pr(X_{t+h}=y \mid X_{t}=z)
     \end{align*}
     Rearranging we get
     \begin{align*}
-        q_{t+h|s}(y|x) - q_{t|s}(y|x) = \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(z|x)Pr(X_{t+h}=y|X_{t}=z) - \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(y|x)Pr(X_{t+h}=z|X_{t}=y)
+        q_{t+h \mid s}(y \mid x) - q_{t \mid s}(y \mid x) = \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(z \mid x)Pr(X_{t+h}=y \mid X_{t}=z) - \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(y \mid x)Pr(X_{t+h}=z \mid X_{t}=y)
     \end{align*}
     Dividing by $h$ and taking limit (summation and limit can be interchanged because we are in finite space) we get the following
     \begin{align*}
-        \frac{d}{dt}q_{t|s}(y|x) = \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(z|x)Q_{t}(z, y) - \sum_{z \in \mathcal{X}, z \neq y}q_{t|s}(y|x)Q_{t}(y, z)
+        \frac{d}{dt}q_{t \mid s}(y \mid x) = \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(z \mid x)Q_{t}(z, y) - \sum_{z \in \mathcal{X}, z \neq y}q_{t \mid s}(y \mid x)Q_{t}(y, z)
     \end{align*}
 \end{proof}
-\noindent The above is true for any two states $x, y$ (so we have set of differential equations). Suppose we define transition matrix $Q_{t} \in \mathbb{R}^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$ where $Q_{t}(x,x) = -\sum_{z \in \mathcal{X}, z \neq x}Q_{t}(x, z)$, transition probability $q_{t|s}(x_{t}|x_{s}) \in [0, 1]$ for any $x_{s},x_{t} \in \mathcal{X}$, then the above set of differential equations can be written as
+\noindent The above is true for any two states $x, y$ (so we have set of differential equations). Suppose we define transition matrix $Q_{t} \in \mathbb{R}^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$ where $Q_{t}(x,x) = -\sum_{z \in \mathcal{X}, z \neq x}Q_{t}(x, z)$, transition probability $q_{t \mid s}(x_{t} \mid x_{s}) \in [0, 1]$ for any $x_{s},x_{t} \in \mathcal{X}$, then the above set of differential equations can be written as
 \begin{align*}
-    \frac{d}{dt}q_{t|s}(x_{t}|x_{s}) = \sum_{x \in \mathcal{X}}q_{t|s}(x|x_{s})Q_{t}(x, x_{t})
+    \frac{d}{dt}q_{t \mid s}(x_{t} \mid x_{s}) = \sum_{x \in \mathcal{X}}q_{t \mid s}(x \mid x_{s})Q_{t}(x, x_{t})
 \end{align*}
 We can write the above equation in matrix form. 
 \begin{enumerate}
-    \item Suppose we put the transition probabilities $q_{t|s}(x_{t}|x_{s})$ in a matrix (we can call it as transition probability matrix) and denote it as $\mathcal{M}(q_{t}|q_{s}) \in [0,1]^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$. Each entry of this matrix is $\mathcal{M}(q_{t|s})_{ij} = q_{t|s}(j|i)$ and each row in this matrix sum to $1$.
+    \item Suppose we put the transition probabilities $q_{t \mid s}(x_{t} \mid x_{s})$ in a matrix (we can call it as transition probability matrix) and denote it as $\mathcal{M}(q_{t} \mid q_{s}) \in [0,1]^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$. Each entry of this matrix is $\mathcal{M}(q_{t \mid s})_{ij} = q_{t \mid s}(j \mid i)$ and each row in this matrix sum to $1$.
     \item We keep the transition rates also in a matrix and denote it as $\mathcal{M}(Q_{t}) \in \mathbb{R}^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$.  Each entry of this matrix will be $\mathcal{M}(Q_{t})_{ij} = Q_{t}(i, j)$. Using the above property we have
     \begin{align*}
         Q_{t}(i, i) = -\sum_{j \neq i}Q_{t}(i, j)
     \end{align*}
     According to this, each row of $\mathcal{M}(Q_{t})$ sums to $0$.
-    \item Similar to step - 1, we will also store the time derivatives $\frac{d}{dt}q_{t|s}(x_{t}|x_{s})$ in matrix form denoted as $\mathcal{M}(d_{t}q_{t|s}) \in \mathbb{R}^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$. Each entry in this case will be $\mathcal{M}(d_{t}q_{t|s})_{ij} = \frac{d}{dt}q_{t|s}(j|i)$.
+    \item Similar to step - 1, we will also store the time derivatives $\frac{d}{dt}q_{t \mid s}(x_{t} \mid x_{s})$ in matrix form denoted as $\mathcal{M}(d_{t}q_{t \mid s}) \in \mathbb{R}^{\abs{\mathcal{X}} \times \abs{\mathcal{X}}}$. Each entry in this case will be $\mathcal{M}(d_{t}q_{t \mid s})_{ij} = \frac{d}{dt}q_{t \mid s}(j \mid i)$.
 \end{enumerate}
 With this notation, we can write forward equation as
 \begin{align*}
-    \frac{d}{dt}q_{t|s}(j|i) = \sum_{r}q_{t|s}(r|i)Q_{t}(r, j) \\
-    \implies \mathcal{M}(d^{t}q_{t|s})_{ij} = \sum_{r}\mathcal{M}(q_{t|s})_{ir}\mathcal{M}(Q_{t})_{rj}
+    \frac{d}{dt}q_{t \mid s}(j \mid i) = \sum_{r}q_{t \mid s}(r \mid i)Q_{t}(r, j) \\
+    \implies \mathcal{M}(d_{t}q_{t \mid s})_{ij} = \sum_{r}\mathcal{M}(q_{t \mid s})_{ir}\mathcal{M}(Q_{t})_{rj}
 \end{align*}
 which is
 \begin{align*}
-    \mathcal{M}(d^{t}q_{t|s}) = \mathcal{M}(q_{t|s})\mathcal{M}(Q_{t})
+    \mathcal{M}(d_{t}q_{t \mid s}) = \mathcal{M}(q_{t \mid s})\mathcal{M}(Q_{t})
 \end{align*}
 \subsection{Proof for analytical form of forward conditional}
 The following is the proof for \autoref{lemma-tr-matrix-commute}.
 \begin{proof}
     The forward equation, when $s = 0$ is given by
     \begin{align*}
-        \mathcal{M}(d^{t}q_{t|0}) = \mathcal{M}(q_{t|0})\mathcal{M}(Q_{t})
+        \mathcal{M}(d_{t}q_{t \mid 0}) = \mathcal{M}(q_{t \mid 0})\mathcal{M}(Q_{t})
     \end{align*}
-    We will show that $\text{exp}(\int_{0}^{t}\mathcal{M}(Q_{s})ds)$ is solution to the above equation. If we define $I_{t} = \int_{0}^{t}\mathcal{M}(Q_{s})ds$, then
+    We will show that $\text{exp}(\int_{0}^{t}\mathcal{M}(Q_{s})ds)$ is solution to the above equation that is . If we define $I_{t} = \int_{0}^{t}\mathcal{M}(Q_{s})ds$, then
     \begin{align*}
         \text{exp}(I_{t}) &= \sum_{k=0}^{\infty}\frac{1}{k!}I_{t}^{k} \\
         &= \text{Id} + I_{t} + \frac{1}{2!}I_{t}^{2} + \frac{1}{3!}I_{t}^{3} + \dots
@@ -332,7 +405,7 @@ The following is the proof for \autoref{lemma-tr-matrix-commute}.
     \begin{align*}
         \frac{d}{dt}\text{exp}(I_{t}) &= \frac{d}{dt}\left(\text{Id} + I_{t} + \frac{1}{2!}I_{t}^{2} + \frac{1}{3!}I_{t}^{3} + \dots \right) \\
         &= \mathcal{M}(Q)_{t} + I_{t}\mathcal{M}(Q)_{t} + \frac{1}{2!}I_{t}^{2}\mathcal{M}(Q)_{t} + \dots \\
-        &= \left(\text{Id} + I_{t} + \frac{1}{2!}I_{t}^{2}\right)\mathcal{M}(Q)_{t} \\
+        &= \left(\text{Id} + I_{t} + \frac{1}{2!}I_{t}^{2} + \dots \right)\mathcal{M}(Q)_{t} \\
         &= \text{exp}(I_{t})\mathcal{M}(Q_{t})
     \end{align*}
     which shows that $\text{exp}(I_{t})$ is solution to forward equation concluding  the proof.

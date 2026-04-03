@@ -1,0 +1,88 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[ruled,vlined]{algorithm2e}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{SDE Implementation}
+\author{...}
+\date{25 Feburary 2026}
+
+\begin{document}
+\maketitle
+\section{Introduction}
+Assume that our data is $x_{0} \sim p_{0}, x_{0} \in \mathbb{R}^{d}$. As mentioned, we diffuse using the OU SDE
+\begin{align*}
+    dx = -xdt + \sqrt{2}dw
+\end{align*}
+and we have following marginal
+\begin{align*}
+    x_{t} \mid x_{0} \sim \mathcal{N}\left(e^{-t}x_{0}, (1 - e^{-2t})I\right)
+\end{align*}
+In this notebook, we will assume that $p_{0}$ is mixture of 2 gaussian's whose density is given by
+\begin{align*}
+    p_{0}(x_{0}) = \alpha_{1}\mathcal{N}(\mu_{1},\Sigma_{1}) + \alpha_{2}\mathcal{N}(\mu_{2},\Sigma_{2})
+\end{align*}
+Because of this, marginal at any time $t$ will be
+\begin{align*}
+    p_{t}(x_{t}) &= \int_{x_{0}}p_{t|0}(x_{t}|x_{0})p_{0}(x_{0})dx_{0} \\
+    &= \alpha_{1}\int_{x_0}\mathcal{N}(x_{0}; \mu_{1},\Sigma_{1})\mathcal{N}\left(x_{t}; e^{-t}x_{0}, (1 - e^{-2t})I\right)dx_{0} + \alpha_{2}\int_{x_{0}}\mathcal{N}(x_{0};\mu_{2},\Sigma_{2})\mathcal{N}\left(x_{t}; e^{-t}x_{0}, (1 - e^{-2t})I\right)dx_{0} \\
+    &= \alpha_{1}\mathcal{N}\left(e^{-t}\mu_{1}, e^{-2t}\Sigma_{1} + (1 - e^{-2t})I\right) + \alpha_{2}\mathcal{N}\left(e^{-t}\mu_{2}, e^{-2t}\Sigma_{2} + (1 - e^{-2t})I\right)
+\end{align*}
+So the marginal is also mixture of gaussian. Using this information, let's visualize the marginal at different time steps. For the experiments in this notebook, we will assume that $\alpha_{1} = \alpha_{2} = 0.5, \mu_{1} = (-0.5, 0.5), \Sigma_{1} = 0.05I, \mu_{2} = (0.5, 0.5), \Sigma_{2} = 0.05I$. In future, we might change the gaussian weights.
+\section{Training}
+We will do score estimation by solving the following objective
+\begin{align*}
+    \arg\min_{\theta} \mathbb{E}_{t \sim [0, T]}\mathbb{E}_{x_{0} \sim p_{0}}\mathbb{E}_{x_{t} \sim p(x_{t} \mid x_{0})}\left[\norm{s_{\theta}(x_{t}, t) - \nabla_{x} \log p(x_{t}|x_{0})}^{2}\right]
+\end{align*}
+As $x_{t} \mid x_{0}$ is gaussian, we have
+\begin{align*}
+    \arg\min_{\theta} \mathbb{E}_{t \sim [0, T]}\mathbb{E}_{x_{0} \sim p_{0}}\mathbb{E}_{x_{t} \sim p(x_{t} \mid x_{0})}\left[\norm{s_{\theta}(x_{t}, t) + \frac{x_{t} - e^{-t}x_{0}}{1 - e^{-2t}}}^{2}\right]
+\end{align*}
+Writing $x_{t} = e^{-t}x_{0} + \sqrt{1 - e^{-2t}}\epsilon$ where $\epsilon \sim \mathcal{N}(0, I)$, then we have
+\begin{align*}
+    \arg\min_{\theta} \mathbb{E}_{t \sim [0, T]}\mathbb{E}_{x_{0} \sim p_{0}}\mathbb{E}_{\epsilon \sim \mathcal{N}(0, I)}\left[\norm{s_{\theta}(x_{t}, t) + \frac{\epsilon}{\sqrt{1 - e^{-2t}}}}^{2}\right]
+\end{align*}
+\section{Reverse Process}
+The reverse SDE for OU process that we are considering is
+\begin{align*}
+    dx = (-x - 2\nabla_{x}\log p_{t}(x))dt + \sqrt{2}d\bar{w}
+\end{align*}
+where $\bar{w}$ is a standard Weiner process when time flown backwards. Suppose we are running the forward SDE till $T$ that is $[0, T]$ and we discretize this time in $N$ steps. So specifically we are running at times
+\begin{align*}
+    0, \frac{T}{N}, \frac{2T}{N}, \dots, T
+\end{align*}
+that is $k\frac{T}{N}$ where $0 \leq k \leq N$. Defining $\Delta t = \frac{T}{N}$, then discretizing the reverse SDE, we get
+\begin{align*}
+    x_{(k - 1)\Delta t} - x_{k\Delta t} = \left(- x_{k\Delta t} - 2\nabla_{x}\log p_{k\Delta t}\left(x_{k\Delta t}\right)\right)\left((k-1)\Delta t - k\Delta t\right) + \sqrt{2}\left(W\left((k - 1)\Delta t\right) - W\left(k\Delta t\right)\right)
+\end{align*}
+where $k$ runs from $N$ to $1$. Now $W\left((k - 1)\Delta t\right) - W\left(k\Delta t\right) = \sqrt{\Delta t}\epsilon$ where $\epsilon \sim \mathcal{N}(0, I)$. So we have
+\begin{align*}
+    x_{(k - 1)\Delta t} - x_{k\Delta t} = \left(x_{k\Delta t} + 2\nabla_{x} \log p_{k\Delta t}(x_{k\Delta t})\right)\Delta t + \sqrt{2\Delta t}\epsilon
+\end{align*}
+So we start with $x_{T}$ ($k = N$), using score at time $T$ evaluated at $x_{T}$ we go to $x_{(N - 1)\Delta t}$. Similarly, at the end we have $x_{\Delta t}$, using the score at time $\Delta t$ evaluated at $x_{\Delta t}$ we go to $x_{0}$ generating a single sample from $p_{0}$.
+\end{document}

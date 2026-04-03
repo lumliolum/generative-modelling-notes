@@ -1,0 +1,78 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+
+\title{Sampling from Truncated Gaussian Using Gibbs Sampling}
+\author{...}
+\date{27 January 2025}
+
+\begin{document}
+    \maketitle
+
+    \noindent We are $x \in \mathbb{R}^{d}$, and our density is given by
+    \begin{align*}
+        p(x) = \frac{1}{Z}\text{exp}\left(-\frac{1}{2}(x - \mu)^{T}K(x - \mu)\right)1_{\{x \geq 0\}}
+    \end{align*}
+    where $\mu$ is mean, $K$ is precision matrix and $\{x \geq 0\}$ represents positive orthant. For any $1 \leq j \leq d$, we need to calculate $p(x_{j} | x_{-j})$. From now on, we denote $x = [x_{-j}, x_{j}]$ and $\tilde{x} = [x_{-j}, z_{j}]$ and assume that initial point $x$ starts in positive orthant. So we have
+    \begin{align*}
+        p(x_{j} | x_{-j}) &= \frac{p(x)}{p(x_{-j})} \\
+        &= \frac{\text{exp}\left(-\frac{1}{2}(x - \mu)^{T}K(x - \mu)\right)1_{\{x \geq 0\}}}{\int_{z_{j}}\text{exp}\left(-\frac{1}{2}(\tilde{x} - \mu)^{T}K(\tilde{x} - \mu)\right)1_{\{\tilde{x} \geq 0\}}d\tilde{x}} \\
+        &= \frac{\text{exp}\left(-\frac{1}{2}x^{T}Kx + x^{T}K\mu\right)}{\int_{z_{j} \geq 0}\text{exp}\left(-\frac{1}{2}\tilde{x}^{T}K\tilde{x} + \tilde{x}^{T}K\mu\right)dz_{j}} \\
+        &= \frac{\text{exp}\left(-\frac{1}{2}\left(K_{jj}x_{j}^{2} + 2x_{j}\sum_{r \neq j}K_{jr}x_{r}\right) + x_{j}(K\mu)_{j}\right)}{\int_{z_{j} \geq 0}\text{exp}\left(-\frac{1}{2}\left(K_{jj}z_{j}^{2} + 2z_{j}\sum_{r \neq j}K_{jr}x_{r}\right) + x_{j}(K\mu)_{j}\right)dz_{j}} \\
+        &= \frac{\text{exp}\left(-\frac{1}{2}\left(K_{jj}x_{j}^{2} + 2x_{j}\left(\sum_{r \neq j}K_{jr}x_{r} - (K\mu)_{j}\right) \right)\right)}{\int_{z_{j} \geq 0}\text{exp}\left(-\frac{1}{2}\left(K_{jj}z_{j}^{2} + 2z_{j}\left(\sum_{r \neq j}K_{jr}x_{r} - (K\mu)_{j}\right) \right)\right)dz_{j}} \\
+        &= \frac{\text{exp}\left(-\frac{1}{2}K_{jj}\left(x_{j}^{2} + 2x_{j}\frac{1}{K_{jj}}\left(\sum_{r \neq j}K_{jr}x_{r} - (K\mu)_{j}\right)\right)\right)}{\int_{z_{j} \geq 0}\text{exp}\left(-\frac{1}{2}K_{jj}\left(z_{j}^{2} + 2z_{j}\frac{1}{K_{jj}}\left(\sum_{r \neq j}K_{jr}x_{r} - (K\mu)_{j}\right) \right)\right)dz_{j}} \\
+        &= \frac{\text{exp}\left(-\frac{1}{2}K_{jj}\left(x_{j} - \frac{1}{K_{jj}}\left((K\mu)_{j} - \sum_{r \neq j}K_{jr}x_{r}\right)\right)^{2}\right)}{\int_{z_{j} \geq 0}\text{exp}\left(-\frac{1}{2}K_{jj}\left(z_{j} - \frac{1}{K_{jj}}\left((K\mu)_{j} - \sum_{r \neq j}K_{jr}x_{r}\right)\right)^{2}\right)dz_{j}}
+    \end{align*}
+    which is also truncated gaussian in $1-D$ (cutoff at $0$) with mean
+    \begin{align*}
+        \frac{1}{K_{jj}}\left((K\mu)_{j} - \sum_{r \neq j}K_{jr}x_{r}\right)
+    \end{align*}
+    and variance
+    \begin{align*}
+        \frac{1}{K_{jj}}
+    \end{align*}
+    We will use inverse CDF method to sample from truncated gaussian as we are dealing with 1 dimensional distribution. Let $X$ be gaussian with mean $\mu, \sigma^{2}$ and $Y$ be it's truncated gaussian at $0$. We can write
+    \begin{align*}
+        f_{Y}(y) &= \frac{f_{X}(y)}{\int_{z \geq 0}f_{X}(z)dz}
+    \end{align*}
+    The CDF of $Y$ will be
+    \begin{align*}
+        F_{Y}(y) &= \int_{0}^{y}\frac{f_{X}(t)}{\int_{z \geq 0}f_{X}(z)dz}dt \\
+        &= \frac{\int_{0}^{y}f_{X}(t)dt}{\int_{0}^{\infty} f_{X}(z)dz} \\
+        &= \frac{F_{X}(y) - F_{X}(0)}{1 - F_{X}(0)}
+    \end{align*}
+    The inverse CDF will be
+    \begin{align*}
+        F_{Y}^{-1}(y) = F_{X}^{-1}(y(1 - F_{X}(0)) + F_{X}(0))
+    \end{align*}
+    which can now be simulated using uniform random variable.
+\end{document}

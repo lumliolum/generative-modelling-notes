@@ -1,0 +1,112 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{minted}
+\usepackage{geometry}
+% \usepackage{showframe}
+% \usepackage{exercise}
+
+\doublespacing
+% https://tex.stackexchange.com/questions/193964/how-to-increase-the-width-of-the-page-used-by-my-text
+% \setlength{\oddsidemargin}{2pt}
+% \setlength{\textwidth}{430pt}%
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=red,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\setminted{
+    breaklines=true,   % Enable line wrapping
+    breakanywhere=true, % Break at any character if needed
+    fontsize=\medium,   % Reduce font size slightly
+    frame=lines,       % Add a border
+}
+
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\newcommand{\iu}{{i\mkern1mu}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\tr}{tr}
+
+\title{ROUGH WORK}
+\author{...}
+\date{30 June 2025}
+
+\begin{document}
+\section{Multiplicative Noise}
+The update rule is given by
+\begin{align*}
+    x_{k+1} = x_{k} \odot \text{exp}\left(-\delta\left(\mu - \frac{3\sigma^{2}}{2}\mathbf{1}\right) + \delta\sigma^{2}x_{k} \odot \nabla_{x}\log p(x_{k}) + \sigma\sqrt{\delta} z_{k}\right)
+\end{align*}
+where $x_{k}, \mu \in \mathbb{R}^{d}, \sigma \in \mathbb{R}_{+}$ and $z_{k} \sim \mathcal{N}(0, I)$. If we assume that $p = \log \mathcal{N}(\mu, \Sigma)$ then
+\begin{align*}
+    p(x) = \frac{1}{\left(2\pi\right)^{\frac{d}{2}}\abs{\Sigma}^{\frac{1}{2}}}\frac{1}{\prod_{i=1}^{d} x_{i}}\text{exp}\left(-\frac{1}{2}\left(\log(x) - \mu\right)^{T}\Sigma^{-1}\left(\log(x) - \mu\right)\right)
+\end{align*}
+Taking the logarithm we get
+\begin{align*}
+    \log p(x) = -\frac{d}{2}\log 2\pi - \frac{1}{2}\log \abs{\Sigma} - \sum_{i=1}^{d}\log x_{i} -\frac{1}{2}\left(\log(x) - \mu\right)^{T}\Sigma^{-1}\left(\log x - \mu\right)
+\end{align*}
+Taking the gradient with respect to $x$ we get
+\begin{align*}
+    \nabla_{x} \log p(x) = -\frac{\mathbf{1} + \Sigma^{-1}(\log(x) - \mu)}{x}
+\end{align*}
+Taking $\Sigma = \sigma^{2}I$, we get
+\begin{align*}
+    \nabla_{x} \log p(x) = -\frac{1}{\sigma^{2}}\frac{\sigma^{2}\mathbf{1} + \log x - \mu}{x}
+\end{align*}
+The update rule will be
+\begin{align*}
+    x_{k+1} &= x_{k} \odot \text{exp}\left(-\delta\left(\mu - \frac{3\sigma^{2}}{2}\mathbf{1}\right) + \delta \sigma^{2} x_{k} \odot \left(-\frac{1}{\sigma^{2}}\frac{\sigma^{2}\mathbf{1}+\log x_{k}-\mu}{x_{k}}\right) + \sigma\sqrt{\delta} z_{k}\right) \\
+    &= x_{k} \odot \text{exp}\left(-\delta\left(\mu - \frac{3\sigma^{2}}{2}\mathbf{1}\right) - \delta(\sigma^{2}\mathbf{1} + \log x_{k} - \mu) + \sigma\sqrt{\delta} z_{k}\right)
+\end{align*}
+The update equation is same as doing each co-ordinate. So we will do for 1 dimension. I will keep the variables same for 1 dimension but I think it will be self explanatory what each variables represent.
+\subsection{1 Dimension}
+The update rule will be
+\begin{align*}
+    x_{k+1} &= x_{k}\text{exp}\left(-\delta\left(\mu - \frac{3\sigma^{2}}{2}\right) - \delta\sigma^{2} - \delta\log x_{k} + \delta\mu +\sigma\sqrt{\delta} z_{k}\right) \\
+    &= x_{k}\text{exp}\left(\frac{1}{2}\delta\sigma^{2} - \delta\log x_{k} + \sigma\sqrt{\delta} z_{k}\right)
+\end{align*}
+Taking the $\log$ we get
+\begin{align*}
+    \log x_{k+1} = \log x_{k} + \frac{1}{2}\delta\sigma^{2}-\delta\log x_{k} + \sigma\sqrt{\delta} z_{k}    
+\end{align*}
+If we define $y_{k} = \log x_{k}$ we get
+\begin{align*}
+    y_{k+1} &= y_{k} + \frac{1}{2}\delta\sigma^{2} - \delta y_{k} + \sigma\sqrt{\delta} z_{k} \\
+    &= (1 - \delta)y_{k} + \delta\left(\frac{\sigma^{2}}{2}\right) + \sigma\sqrt{\delta} z_{k}
+\end{align*}
+where $z_{k} \sim \mathcal{N}(0, 1)$. Assuming that $C = \frac{\sigma^{2}}{2}$ and unrolling the recursion, we get
+\begin{align*}
+    y_{k} &= (1-\delta)y_{k-1} + C\delta + \sigma\sqrt{\delta} z_{k-1} \\
+    &= (1-\delta)\left((1-\delta)y_{k-2} + C\delta + \sigma\sqrt{\delta} z_{k-2}\right) + C\delta + \sigma\sqrt{\delta}z_{k-1} \\
+    &= \left(1-\delta\right)^{2}y_{k-2} + C\delta\left(1 + (1 - \delta)\right) + \sigma\sqrt{\delta}(z_{k-1} + (1 - \delta)z_{k-2}) \\
+    &= (1-\delta)^{k}y_{0} + C\delta\left(1 + \dots + (1 - \delta)^{k-1} \right) + \sigma\sqrt{\delta}\underbrace{\left(z_{k-1} + \dots + (1 - \delta)^{k-1}z_{0}\right)}_{z}
+\end{align*}
+$z$ is also normal with mean $0$ and variance
+\begin{align*}
+    \text{Var}(z) = 1 + \dots + (1 - \delta)^{2(k-1)}
+\end{align*}
+So $y_{k}$ has the following distribution
+\begin{align*}
+    y_{k} \sim \mathcal{N}\left((1 - \delta)^{k}y_{0} + C\delta(1 + \dots + (1 - \delta)^{k}), \sigma^{2}\delta\left(1 + \dots + (1 - \delta)^{2(k-1)}\right)\right)
+\end{align*}
+Assuming that $\delta < 1$ and as $k \rightarrow \infty$ the sequence $y_{k}$ converges to the pdf of distribution
+\begin{align*}
+    \mathcal{N}\left(C\delta\frac{1}{1-(1-\delta)}, \sigma^{2}\delta\frac{1}{1-(1 - \delta)^{2}}\right)
+\end{align*}
+which when simplified
+\begin{align*}
+    \mathcal{N}\left(C, \frac{\sigma^{2}}{2-\delta}\right) \implies \mathcal{N}\left(\frac{\sigma^{2}}{2},\frac{\sigma^{2}}{2 - \delta}\right)
+\end{align*}
+
+\end{document}

@@ -1,0 +1,76 @@
+\documentclass{article}
+\usepackage{import}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{amsthm}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[ruled,vlined]{algorithm2e}
+
+% \onehalfspacing
+\setstretch{1.4}
+\newgeometry{vmargin={15mm}, hmargin={12mm,12mm}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}{Corollary}[theorem]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{remark}{Remark}[section]
+
+% commands
+\newcommand{\abs}[1]{\left\vert#1\right\vert}
+\newcommand{\norm}[1]{\left\Vert#1\right\Vert}
+\newcommand{\innerproduct}[2]{\left\langle #1, #2 \right\rangle}
+\providecommand*{\lemmaautorefname}{Lemma}
+
+
+\title{Generative Modeling via Drifting}
+\author{...}
+\date{9 Feburary 2026}
+
+\begin{document}
+\maketitle
+\section{Implementation Details}
+We know
+\begin{align*}
+    V^{+}_{p}(x) = \frac{1}{Z_{p}}E_{y^{+} \sim p}[k(x, y^{+})(y^{+} - x)] \quad \& \quad V^{-}_{q}(x) = \frac{1}{Z_{q}}E_{y^{-} \sim q}[k(x, y^{-})(y^{-} - x)]
+\end{align*}
+where $Z_{p} = E_{y^{+} \sim p}[k(x, y^{+})]$ and $Z_{q} = E_{y^{-} \sim p}[k(x, y^{-})]$ are normalization constants. Drift will be
+\begin{align*}
+    V_{p,q}(x) = V^{+}_{p}(x) - V_{q}^{-}(x) &= \frac{1}{Z_{p}Z_{q}}E_{y^{+} \sim p, y^{-} \sim q}\left[k(x, y^{+})k(x, y^{-})(y^{+} - y^{-})\right] \\
+    &= E_{y^{+} \sim p, y^{-} \sim q}\left[\left(\frac{1}{Z_{p}}k(x, y^{+})\right)\left(\frac{1}{Z_{q}}k(x, y^{-})\right)(y^{+} - y^{-})\right]
+\end{align*}
+Now we can define $\tilde{k}_{p}(x, y^{+}) = \frac{1}{Z_{p}}k(x, y^{+})$ and $\tilde{k}_{q}(x, y^{-}) = \frac{1}{Z_{q}}k(x, y^{-})$ are normalized kernels. So for a given $x$, these values are calculated by applying softmax over $y$'s because the kernel we chose is $k(x, y) = \text{exp}(-\frac{1}{\tau}\norm{x - y})$. Supposing the samples are $y^{+}_{1},\dots,y^{+}_{NP}$ and $y^{-}_{1},\dots,y^{-}_{NN}$. In this case, the normalization will be
+\begin{align*}
+    Z_{p} = \frac{1}{NP}\sum_{i=1}^{NP}\text{exp}\left(-\frac{1}{\tau}\norm{x - y^{+}_{i}}\right) \quad \& \quad Z_{n} = \frac{1}{NN}\sum_{i=1}^{NN}\text{exp}\left(-\frac{1}{\tau}\norm{x - y^{-}_{i}}\right)
+\end{align*}
+So the normalized kernels will be
+\begin{align*}
+    \left[\tilde{k}_{p}(x, y^{+}_{1}),\dots,\tilde{k}_{p}(x, y^{+}_{NP})\right]^{T} &= \frac{1}{Z_{p}}\left[\text{exp}\left(-\frac{1}{\tau}\norm{x - y^{+}_{1}}\right),\dots,\text{exp}\left(-\frac{1}{\tau}\norm{x - y^{+}_{NP}}\right)\right] \\
+    &= NP \times \text{softmax}\left(-\frac{1}{\tau}\norm{x - y^{+}_{1}},\dots,-\frac{1}{\tau}\norm{x - y^{+}_{NP}}\right)
+\end{align*}
+Similarly, we will have
+\begin{align*}
+    \left[\tilde{k}_{q}(x, y^{-}_{1}),\dots,\tilde{k}_{q}(x, y^{-}_{NN})\right]^{T} &= \frac{1}{Z_{q}}\left[\text{exp}\left(-\frac{1}{\tau}\norm{x - y^{-}_{1}}\right),\dots,\text{exp}\left(-\frac{1}{\tau}\norm{x - y^{-}_{NN}}\right)\right] \\
+    &= NN \times \text{softmax}\left(-\frac{1}{\tau}\norm{x - y^{-}_{1}},\dots,-\frac{1}{\tau}\norm{x - y^{-}_{NN}}\right)
+\end{align*}
+So for a given $x$, the monte carlo estimate will be
+\begin{align*}
+    V_{p}^{+}(x) = \frac{1}{NP}\sum_{i=1}^{NP}\tilde{k}_{p}(x, y^{+}_{i})(y^{+}_{i} - x)
+\end{align*}
+and similarly we have
+\begin{align*}
+    V^{-}_{q}(x) = \frac{1}{NN}\sum_{i=1}^{NN}\tilde{k}_{q}(x, y^{-}_{i})(y^{-}_{i} - x)
+\end{align*}
+
+\end{document}

@@ -52,7 +52,7 @@ There are different ways to sample, but the one we will discuss is by using lang
 \begin{align*}
     dX_{t} = \nabla \log p(X_{t})\text{d}t + \sqrt2 \textrm{d}B_{t}
 \end{align*}
-The stationary solution to Fokker Planck equation for this SDE will be $p$ itself. There are ways to motivate langevin dynamics and Fokker Planck (for example from optimization perspective in space of measures but we will leave with this remark). So to sample from $p$, we don't need $p$ but the score function $\nabla \log p(x)$. In score matching, what we do is learn the score function from the samples ($x_{1},\dots,x_{n}$). \\
+The solution to Fokker Planck equation for this SDE will be $p$ itself. There are ways to motivate langevin dynamics and Fokker Planck (for example from optimization perspective in space of measures but we will leave with this remark). So to sample from $p$, we don't need $p$ but the score function $\nabla \log p(x)$. In score matching, what we do is learn the score function from the samples ($x_{1},\dots,x_{n}$). \\
 Before even going to question of "how to learn score" and what are the challenges we will face in learning, we will address the question of what will be the problems faced by langevin dynamics even if we have true score. To see this, suppose we assume a specific form of $p$ that is (this assumption is not that bad and lot of distributions have this form)
 \begin{align*}
     p(x) = \frac{1}{Z}e^{-U(x)}
@@ -61,7 +61,7 @@ In this case our score function will be $\nabla \log p(x) = -\nabla U(x)$ and ou
 \begin{align*}
     dX_{t} = -\nabla U(X_{t}) \text{d}t + \sqrt2 \textrm{d}t
 \end{align*}
-So basically we are performing gradient descent on the function $U$. So the thing is langevin dynamics performs good (we can quantify "good" by convergence etc) when $U(x)$ is convex which is same as saying that distribution $p$ is log concave. Also, if there lot of holes in the space (regions where the probability is near to $0$), then langevin dynamics struggle to find the modes of distribution. Even though we assumed we have true score function, there are some challenges to solve. These challenges amplify if we deal with high dimensions.
+So basically we are performing gradient descent on the function $U$. So the thing is langevin dynamics performs good (we can quantify "good" by speed of convergence etc) when $U(x)$ is convex which is same as saying that distribution $p$ is log concave. Also, if there lot of holes in the space (regions where the probability is near to $0$), then langevin dynamics struggle to find the modes of distribution. Even though we assumed we have true score function, there are some challenges to solve. These challenges amplify if we deal with high dimensions.
 \subsection{Smoothing and Denoising as a way}
 In this, the ideology is to smooth $p(x)$. Instead of sampling from $p(x)$ what we will do is add noise to get $\tilde{x}$ and sample from it's distribution that is $q_{\sigma}(\tilde{x})$ where $\sigma$ denotes the noise of the distribution. Once we add noise, the gaps in the distribution are filled and sampling becomes somewhat easier. Once we sample from noisy distribution, to get the original sample we can do denoising. The following steps describe the procedure
 \begin{enumerate}
